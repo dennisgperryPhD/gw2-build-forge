@@ -149,13 +149,18 @@ export async function buildData(get = path => fetch(API + path).then(r => {
   const pets = (await get('pets?ids=all')).map(p => [p.id, p.name]).sort((a, b) => a[0] - b[0]);
 
   // Equipment stat combinations: one entry per name with 3 or more attributes, in API order.
-  // Combined names such as "Dire and Rabid" are left out.
+  // Combined names such as "Dire and Rabid" are left out. Attributes are listed major first
+  // (highest multiplier), taken from the first entry of that name that has multipliers.
   log('itemstats');
   const stats = {};
   for (const s of await many('itemstats', await get('itemstats'))) {
-    if (!s.name || s.name.includes(' and ') || s.attributes.length < 3 || s.name in stats) continue;
-    stats[s.name] = s.attributes.map(a => ATTR[a.attribute] || a.attribute);
+    if (!s.name || s.name.includes(' and ') || s.attributes.length < 3) continue;
+    if (s.name in stats && stats[s.name].ranked) continue;
+    const ranked = s.attributes.some(a => a.multiplier > 0);
+    const attrs = [...s.attributes].sort((a, b) => (b.multiplier || 0) - (a.multiplier || 0));
+    stats[s.name] = { ranked, list: attrs.map(a => ATTR[a.attribute] || a.attribute) };
   }
+  for (const k in stats) stats[k] = stats[k].list;
 
   return { v, prof, legends: legendsOut, pets, skillInfo, stats };
 }
