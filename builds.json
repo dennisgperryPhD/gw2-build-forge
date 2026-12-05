@@ -1,0 +1,384 @@
+[
+ {
+  "source": {
+   "name": "MetaBattle",
+   "url": "https://metabattle.com/wiki/Build:Conduit_-_Condition_Mallyx_Roamer",
+   "benchmark": "Meta tier for WvW roaming (no DPS benchmarks exist for WvW)",
+   "updated": "2026-11-10 patch"
+  },
+  "title": "Condition Mallyx Conduit (WvW roaming)",
+  "profession": "Revenant",
+  "elite": "Conduit",
+  "mode": "WvW roaming",
+  "role": "Condition damage, solo roaming",
+  "difficulty": "Easy",
+  "specializations": [
+   {
+    "name": "Corruption",
+    "traits": [
+     "Demonic Defiance",
+     "Abyssal Chill",
+     "Permeating Pestilence"
+    ]
+   },
+   {
+    "name": "Retribution",
+    "traits": [
+     "Spiritual Reckoning",
+     "Resolute Evasion",
+     "Vicious Reprisal"
+    ]
+   },
+   {
+    "name": "Conduit",
+    "traits": [
+     "Conductive Armaments",
+     "Expanded Consciousness",
+     "Mistfire"
+    ]
+   }
+  ],
+  "heal": "",
+  "utilities": [],
+  "elite_skill": "",
+  "pets": [],
+  "legends": [
+   "Legendary Demon Stance",
+   "Legendary Dwarf Stance"
+  ],
+  "legend_plan": [
+   "Mallyx: main damage. Embrace the Darkness boosts weapon damage; Call to Anguish sets up bursts",
+   "Jalis: defense, a leap, and Soothing Stone to heal and cleanse when you need to reset a fight"
+  ],
+  "weapons": {
+   "set1": [
+    "Spear"
+   ],
+   "set2": [
+    "Mace",
+    "Shield"
+   ]
+  },
+  "weapon_plan": [
+   {
+    "purpose": "Damage: Abyssal Raze is the main hit, Abyssal Blot gives crowd control, Abyssal Blitz evades",
+    "key_skills": [
+     "Abyssal Raze",
+     "Abyssal Blot",
+     "Abyssal Blitz"
+    ]
+   },
+   {
+    "purpose": "Defense and might: Searing Fissure into Echoing Eruption for might and weakness, Crystal Hibernation to defend",
+    "key_skills": [
+     "Searing Fissure",
+     "Echoing Eruption",
+     "Crystal Hibernation"
+    ]
+   }
+  ],
+  "weapon_alternatives": [],
+  "equipment": {
+   "rarity": "Ascended",
+   "armor": {
+    "Helm": "Trailblazer's",
+    "Shoulders": "Trailblazer's",
+    "Coat": "Trailblazer's",
+    "Gloves": "Trailblazer's",
+    "Leggings": "Trailblazer's",
+    "Boots": "Trailblazer's"
+   },
+   "trinkets": {
+    "Back": "Trailblazer's",
+    "Accessory 1": "Trailblazer's",
+    "Accessory 2": "Trailblazer's",
+    "Amulet": "Trailblazer's",
+    "Ring 1": "Trailblazer's",
+    "Ring 2": "Trailblazer's"
+   },
+   "weapons": {
+    "Set 1 main": "Trailblazer's",
+    "Set 2 main": "Trailblazer's",
+    "Set 2 off": "Trailblazer's"
+   },
+   "rune": "Superior Rune of the Traveler",
+   "sigils_set1": "Superior Sigil of Geomancy + Superior Sigil of Doom",
+   "sigils_set2": "Superior Sigil of Cleansing + Superior Sigil of Energy",
+   "relic": "Relic of Agony",
+   "infusions": "18x Malign WvW Infusion",
+   "food": "Peppered Cured Meat Flatbread",
+   "utility": "Magnanimous Tuning Crystal",
+   "attribute_goals": "Tanky condition damage: about 22,600 health and 3,480 armor with strong Condition Damage and Expertise.",
+   "rationale": "Trailblazer's gives condition damage with toughness and vitality to survive outnumbered fights. Full Dire is an equal option with a little more burst. Rune of the Traveler is for movement speed."
+  },
+  "summary": "The top-rated condition roaming build for solo WvW, and it runs on Revenant. Mallyx brings the damage and Jalis the defense, on tanky Trailblazer's gear you already own. Rated easy to play.",
+  "playstyle": [
+   "Swap legends to manage energy; a swap resets you to 50 energy and triggers sigils and traits.",
+   "On Mace and Shield, chain Searing Fissure into Echoing Eruption for might, then swap to Spear and burst with Abyssal Raze.",
+   "Use Jalis when you are pressured: leap out, heal, and come back on Mallyx."
+  ],
+  "why": [
+   "Listed in MetaBattle's Meta tier for WvW roaming, the only pure condition build there.",
+   "Uses the Trailblazer's gear you already run, so the switch costs nothing."
+  ],
+  "tradeoffs": [
+   "Limited condition cleansing, so heavy condition builds can beat it.",
+   "Less mobile than a Shiro Revenant; Jalis's leap helps.",
+   "Its stun breaks have cast times, so they are costly to use."
+  ],
+  "swaps": [
+   "Relic of Akeem for more burst (has a cooldown), or Relic of the Demon Queen for more condition variety and healing reduction.",
+   "Full Dire gear instead of Trailblazer's for a little more burst."
+  ],
+  "statSet": 1
+ },
+ {
+  "source": {
+   "name": "Snow Crows",
+   "url": "https://snowcrows.com/builds/raids/guardian/condition-firebrand-axe-torch-pistol-pistol",
+   "benchmark": "48,310 DPS max, 47,500 average (#1 of 164 raid builds)",
+   "updated": "2026-11-15"
+  },
+  "title": "Condition Firebrand (Axe & Torch / Pistol & Pistol)",
+  "profession": "Guardian",
+  "elite": "Firebrand",
+  "mode": "Raids and strikes",
+  "role": "Condition DPS",
+  "difficulty": "Hard",
+  "specializations": [
+   {
+    "name": "Radiance",
+    "traits": [
+     "Right-Hand Strength",
+     "Radiant Fire",
+     "Amplified Wrath"
+    ]
+   },
+   {
+    "name": "Zeal",
+    "traits": [
+     "Fiery Wrath",
+     "Kindled Zeal",
+     "Furious Focus"
+    ]
+   },
+   {
+    "name": "Firebrand",
+    "traits": [
+     "Revelation",
+     "Fervid Conviction",
+     "Righteous Flames"
+    ]
+   }
+  ],
+  "heal": "Mantra of Solace",
+  "utilities": [
+   "Purging Flames",
+   "Mantra of Flame",
+   "Signet of Wrath"
+  ],
+  "elite_skill": "Mantra of Liberation",
+  "legends": [],
+  "pets": [],
+  "weapons": {
+   "set1": [
+    "Axe",
+    "Torch"
+   ],
+   "set2": [
+    "Pistol",
+    "Pistol"
+   ]
+  },
+  "weapon_plan": [
+   {
+    "purpose": "Main burning and torment damage",
+    "key_skills": []
+   },
+   {
+    "purpose": "Pistols for extra condition pressure between Axe and Torch cooldowns",
+    "key_skills": []
+   }
+  ],
+  "weapon_alternatives": [],
+  "equipment": {
+   "rarity": "Ascended",
+   "armor": {
+    "Helm": "Viper's",
+    "Shoulders": "Viper's",
+    "Coat": "Viper's",
+    "Gloves": "Viper's",
+    "Leggings": "Viper's",
+    "Boots": "Viper's"
+   },
+   "trinkets": {
+    "Back": "Sinister",
+    "Accessory 1": "Sinister",
+    "Accessory 2": "Sinister",
+    "Amulet": "Sinister",
+    "Ring 1": "Sinister",
+    "Ring 2": "Viper's"
+   },
+   "weapons": {
+    "Set 1 main": "Viper's",
+    "Set 1 off": "Viper's",
+    "Set 2 main": "Viper's",
+    "Set 2 off": "Viper's"
+   },
+   "rune": "Superior Rune of Balthazar",
+   "sigils_set1": "Superior Sigil of Torment + Superior Sigil of Bursting",
+   "sigils_set2": "Superior Sigil of Earth + Superior Sigil of Bursting",
+   "relic": "Relic of the Last Tyrant",
+   "infusions": "18x Malign +5 Agony Infusion",
+   "food": "Cilantro and Cured Meat Flatbread",
+   "utility": "Toxic Tuning Crystal",
+   "attribute_goals": "Snow Crows totals: Power 2159, Precision 1842, Condition Damage 2143, Expertise 451 (30% condition duration), 45% critical chance before fury.",
+   "rationale": "Viper's armor and Sinister trinkets push Condition Damage while keeping enough Precision for crit-based effects. Taken as published by Snow Crows."
+  },
+  "summary": "The highest condition damage build in Guild Wars 2 right now, and the #1 benchmark of any build on Snow Crows. Firebrand stacks burning through Radiance and Zeal and turns its mantras into damage. It's a glass cannon with a hard rotation.",
+  "playstyle": [
+   "Needs a full support group with might, fury, quickness, and alacrity to reach its benchmark.",
+   "The rotation is fast and easy to break by canceling skills; follow the Snow Crows rotation guide and practice on the training golem.",
+   "Damage drops when the boss moves, so stay inside its hitbox."
+  ],
+  "why": [
+   "Highest measured condition DPS of any profession (48,310 benchmark, November 2026 balance patch).",
+   "Also brings crowd control, cleave, and some healing and boons to the group."
+  ],
+  "tradeoffs": [
+   "Snow Crows lists a high mastery curve, a fast and complex rotation, skills that are easy to cancel, lost damage on moving targets, and heavy resource management.",
+   "Guardian has the lowest base health in the game: about 11,600 health in this gear.",
+   "Built for raids and strikes. It is a poor pick for open world or solo play."
+  ],
+  "swaps": [],
+  "statSet": 1
+ },
+ {
+  "source": {
+   "name": "Snow Crows",
+   "url": "https://snowcrows.com/builds/raids/revenant/condition-renegade-spear-mace-axe",
+   "benchmark": "44,234 DPS max, 43,500 average (#9 of 164 raid builds)",
+   "updated": "2026-11-15"
+  },
+  "title": "Condition Renegade (Spear / Mace & Axe)",
+  "profession": "Revenant",
+  "elite": "Renegade",
+  "mode": "Raids and strikes",
+  "role": "Condition DPS",
+  "difficulty": "Medium",
+  "specializations": [
+   {
+    "name": "Corruption",
+    "traits": [
+     "Acolyte of Torment",
+     "Pact of Pain",
+     "Diabolic Inferno"
+    ]
+   },
+   {
+    "name": "Invocation",
+    "traits": [
+     "Rising Tide",
+     "Incensed Response",
+     "Charged Mists"
+    ]
+   },
+   {
+    "name": "Renegade",
+    "traits": [
+     "Blood Fury",
+     "All for One",
+     "Lasting Legacy"
+    ]
+   }
+  ],
+  "heal": "",
+  "utilities": [],
+  "elite_skill": "",
+  "legends": [
+   "Legendary Renegade Stance",
+   "Legendary Demon Stance"
+  ],
+  "pets": [],
+  "legend_plan": [
+   "Kalla (Renegade stance)",
+   "Mallyx (Demon stance)"
+  ],
+  "weapons": {
+   "set1": [
+    "Spear"
+   ],
+   "set2": [
+    "Mace",
+    "Axe"
+   ]
+  },
+  "weapon_plan": [
+   {
+    "purpose": "Spear for most of the damage",
+    "key_skills": []
+   },
+   {
+    "purpose": "Mace and Axe for the opener and condition bursts",
+    "key_skills": []
+   }
+  ],
+  "weapon_alternatives": [
+   {
+    "set": [
+     "Shortbow"
+    ],
+    "when": "Snow Crows' Shortbow / Mace & Axe version benchmarks at 43,050, close behind"
+   }
+  ],
+  "equipment": {
+   "rarity": "Ascended",
+   "armor": {
+    "Helm": "Viper's",
+    "Shoulders": "Viper's",
+    "Coat": "Viper's",
+    "Gloves": "Viper's",
+    "Leggings": "Viper's",
+    "Boots": "Viper's"
+   },
+   "trinkets": {
+    "Back": "Viper's",
+    "Accessory 1": "Viper's",
+    "Accessory 2": "Viper's",
+    "Amulet": "Viper's",
+    "Ring 1": "Viper's",
+    "Ring 2": "Viper's"
+   },
+   "weapons": {
+    "Set 1 main": "Viper's",
+    "Set 2 main": "Viper's",
+    "Set 2 off": "Viper's"
+   },
+   "rune": "Superior Rune of the Trapper",
+   "sigils_set1": "Superior Sigil of Doom + Superior Sigil of Earth",
+   "sigils_set2": "Superior Sigil of Geomancy + Superior Sigil of Torment",
+   "relic": "Relic of the Fractal",
+   "infusions": "18x Malign +5 Agony Infusion",
+   "food": "Meaty Asparagus Skewer",
+   "utility": "Toxic Tuning Crystal",
+   "attribute_goals": "Snow Crows totals: Power 2173, Precision 1633, Condition Damage 1866, Expertise 633 (57% condition duration).",
+   "rationale": "Full Viper's, taken as published by Snow Crows."
+  },
+  "summary": "The strongest condition Revenant: Kalla and Mallyx with Spear, then Mace and Axe. It's the #9 build of any kind on Snow Crows and the best condition build Revenant has.",
+  "playstyle": [
+   "Open on Mace and Axe, swap to Spear, and do most of your damage in Demon stance.",
+   "Watch your energy; the build relies on resource management.",
+   "Needs a support group for its benchmark numbers."
+  ],
+  "why": [
+   "Best measured condition DPS for Revenant (44,234 benchmark, November 2026 balance patch)."
+  ],
+  "tradeoffs": [
+   "About 9% below Condition Firebrand.",
+   "Loses damage on moving targets.",
+   "About 15,900 health and 2,271 armor, far less than a bruiser setup. Snow Crows offers a sturdier Renegade trait if you have no healer, at a real DPS cost."
+  ],
+  "swaps": [],
+  "statSet": 1
+ }
+]
