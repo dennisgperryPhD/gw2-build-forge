@@ -35,22 +35,52 @@ Opening the file directly with `file://` will fail to load `data.json` in most b
 
 Claude artifact pages cannot fetch outside hosts, so game data is baked into `data.json` and has to be refreshed by hand when ArenaNet ships new traits, skills, specializations, or balance changes. The `v` field at the top of `data.json` records the game build it came from (currently 210914). Compare it with `https://api.guildwars2.com/v2/build` to see whether you are behind.
 
+### Run the build script
+
+`scripts/build-data.mjs` fetches everything from the official API and writes `data.json`. It needs Node 18 or newer and has no dependencies.
+
+```
+node scripts/build-data.mjs
+```
+
+It takes a few seconds and prints the API build number and counts when it finishes. Pass a path to write somewhere else, for example `node scripts/build-data.mjs /tmp/data.json`, if you want to compare before replacing the real file.
+
+### If Node can't reach the API
+
+`api.guildwars2.com` is blocked from some cloud sandboxes and corporate networks (including the environments Claude runs code in). If the script fails with `fetch failed`, run the same code in your browser instead:
+
+1. Open `https://api.guildwars2.com/v2/build` in Chrome, Edge, or Firefox.
+2. Open the developer console (F12, then the Console tab).
+3. Paste this and press Enter. It loads the script from this repository, runs it, and downloads `data.json`:
+
+```js
+const src = await fetch('https://raw.githubusercontent.com/dennisgperryPhD/gw2-build-forge/main/scripts/build-data.mjs').then(r => r.text());
+const { buildData } = await import(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+const data = await buildData(undefined, step => console.log('Fetching', step));
+const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data)])), download: 'data.json' });
+a.click();
+```
+
+Move the downloaded file into the repository root, replacing the old one.
+
 ### Where the data comes from
 
-All of it comes from the official API at `https://api.guildwars2.com/v2`. The endpoints used:
+All of it comes from the official API at `https://api.guildwars2.com/v2`:
 
-- `/v2/professions` (skills, weapons, and weapon skills per profession)
+- `/v2/build` (the game build number, stored as `v`)
+- `/v2/professions?v=latest` (skills, palette ids, weapons, and weapon skills per profession)
 - `/v2/specializations` and `/v2/traits` (specializations, minor and major traits)
 - `/v2/skills` (skill names, types, descriptions, and recharge times)
 - `/v2/legends` (Revenant legends)
 - `/v2/pets` (Ranger pets)
 - `/v2/itemstats` (stat combinations used for equipment)
 
-Use `?ids=all` where the endpoint allows it, or batches of up to 200 ids.
+The script makes a few choices worth knowing if you edit it:
 
-### Network gotcha
-
-When this project was built, `api.guildwars2.com` was blocked from cloud sandboxes (including the environments Claude runs code in). The working route was to fetch the API from a normal web browser on a home connection, save the result as a file, and process it locally. If a script cannot reach the API, run it on your own machine or fetch from the browser console.
+- Descriptions are stripped of the API's markup and cut at a word boundary (traits at 109 characters, weapon skills at 95, other skills at 110) to keep the file small, since Claude reads it on every request.
+- Heal, utility, and elite skills are keyed by palette id, because chat codes use palette ids. Skills with no palette id can't go in a chat code, so they are left out.
+- Underwater-only weapons are left out. Spear is kept because it is a land weapon too.
+- Equipment stats are one entry per stat name with three or more attributes, listed major attribute first. Combined names such as "Dire and Rabid" are skipped.
 
 ### The data.json shape
 
@@ -83,13 +113,13 @@ When this project was built, `api.guildwars2.com` was blocked from cloud sandbox
 
 ### Refresh checklist
 
-1. Fetch the endpoints above and rebuild `data.json` in the same shape. Bump `v`.
+1. Run the build script (above). Check that `v` changed to the new game build.
 2. Serve the folder locally and open it. The footer should show the new build number and the right profession and specialization counts.
 3. In the hand editor, pick each profession and spot-check that new specializations, traits, and skills appear.
 4. Paste a generated chat code into the game's build template panel and confirm it loads.
 5. Open a pull request that says which game patch the data matches.
 
-**Known gap:** the script that produced the current `data.json` was run ad hoc in a browser session and is not in this repository yet. A repeatable `scripts/build-data` script is the most useful contribution anyone could make right now.
+If the game adds something the script doesn't understand (a new profession mechanic, a new weapon flag), fix the script in the same pull request rather than hand-editing `data.json`, so the next refresh doesn't undo your fix.
 
 ### Known data limits
 
@@ -104,7 +134,7 @@ When this project was built, `api.guildwars2.com` was blocked from cloud sandbox
 4. Keep `core.js` free of page code so it stays testable on its own.
 5. Open a pull request against `main` describing what changed and why. For data refreshes, name the game patch.
 
-Good first contributions: a repeatable data refresh script, rune and sigil name validation, Revenant legend skill ids, and a standalone backend for generation outside claude.ai.
+Good first contributions: rune and sigil name validation, Revenant legend skill ids, and a standalone backend for generation outside claude.ai.
 
 Report wrong builds or bad data as an issue. Include the request you typed, the chat code, and what was wrong.
 
