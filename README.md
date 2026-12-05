@@ -107,3 +107,7 @@ When this project was built, `api.guildwars2.com` was blocked from cloud sandbox
 Good first contributions: a repeatable data refresh script, rune and sigil name validation, Revenant legend skill ids, and a standalone backend for generation outside claude.ai.
 
 Report wrong builds or bad data as an issue. Include the request you typed, the chat code, and what was wrong.
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). Game data in `data.json` comes from the official Guild Wars 2 API and remains the property of ArenaNet; the MIT License does not cover it.
