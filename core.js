@@ -269,7 +269,7 @@
     part('Traits (always on)', tAdd);
     // Signet passives change attributes, but the API gives no amounts for them, so they are listed, not counted.
     if (prof !== 'Revenant') [b.heal, ...(b.utilities || []), b.elite_skill].filter(Boolean).forEach(n => { const i = info(n);
-      if (i && /signet passive/i.test(i[0])) out.possible.push(`${n} passive: ${(i[0].match(/Signet Passive:\s*([^.]*)/i) || [])[1] || 'stat bonus'} (amount not in game data, not counted)`); });
+      if (i && /signet passive/i.test(i[0])) out.possible.push(`${n} passive: ${(i[0].match(/Signet Passive:\s*(.*?)(?:\.|\s+Signet Active|$)/i) || [])[1] || 'stat bonus'} (amount not in game data, not counted)`); });
     const cAdd = {};
     conv.forEach(([label, a, v, src]) => { cAdd[a] = (cAdd[a] || 0) + Math.round(before[src] * v / 100); });
     if (conv.length) part('Conversions: ' + conv.map(c => `${c[0]} (${c[2]}% of ${c[3]} as ${c[1]})`).join('; '), cAdd);
