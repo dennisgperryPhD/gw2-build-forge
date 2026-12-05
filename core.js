@@ -39,7 +39,7 @@
       L.push('\nRevenant skills come from 2 legends. Legends: ' + D.legends.map(l => `${l.n} = ${legendLabel(l)}${l.spec ? ` [needs ${l.spec}]` : ''}`).join('; ') + '. Leave heal, utilities and elite_skill empty.');
       for (const l of D.legends) if (l.sk) L.push(`- ${legendLabel(l)} skills: ` + [['heal', l.sk.h], ...l.sk.u.map(u => ['utility', u]), ['elite', l.sk.e]].map(([t, n]) => { const i = info(n); return `${n} (${t}${i && i[1] ? ', ' + i[1] + 's' : ''}${i ? ': ' + i[0] : ''})`; }).join(' | '));
     }
-    L.push('\nWeapons (M main hand, O off hand, MO either, 2 two-handed): ' + p.weapons.map(w => `${w[0]} ${w[1]}${w[2] ? ` [needs ${w[2]}]` : ''}`).join('; '));
+    L.push('\nWeapons (M main hand, O off hand, MO either, 2 two-handed; [from X] weapons came with elite spec X and any specialization can use them through Weaponmaster Training, which needs Secrets of the Obscure): ' + p.weapons.map(w => `${w[0]} ${w[1]}${w[2] ? ` [from ${w[2]}]` : ''}`).join('; '));
     L.push('\nWEAPON SKILLS (slot: name, cooldown s, effect). Main hand gives 1-3, off hand 4-5, two-handed 1-5.' +
       (prof === 'Elementalist' ? ' Elementalist skills change by attunement.' : '') + (prof === 'Thief' ? ' Thief skill 3 depends on the off hand (dual wield).' : '') + (prof === 'Engineer' || prof === 'Elementalist' ? ' No weapon swap: set 2 stays empty.' : ''));
     for (const [w, ss] of Object.entries(p.wskills || {}))
@@ -110,7 +110,7 @@
       const set = (ws[k] || []).filter(Boolean);
       if (!set.length) { if (si === 0) E.push('Weapon set 1 is empty'); return; }
       const w = set.map(n => p.weapons.find(x => norm(x[0]) === norm(n)));
-      w.forEach((x, i) => { if (!x) E.push(`${prof} cannot use "${set[i]}"`); else if (x[2] && !chosen.includes(x[2])) E.push(`${x[0]} needs the ${x[2]} specialization`); });
+      w.forEach((x, i) => { if (!x) E.push(`${prof} cannot use "${set[i]}"`); else if (x[2] && !chosen.includes(x[2])) W.push(`${x[0]} comes from the ${x[2]} specialization; without it equipped you need Weaponmaster Training (Secrets of the Obscure)`); });
       if (w.every(Boolean)) {
         if (w.length === 1 && w[0][1] !== 2 && !(prof === 'Elementalist' || prof === 'Engineer')) W.push(`Set ${si + 1}: ${w[0][0]} is one-handed and has no off hand`);
         if (w.length === 2) {

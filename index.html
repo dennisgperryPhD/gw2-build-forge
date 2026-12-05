@@ -122,6 +122,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <main class="band" style="padding-top:0"><div class="wrap">
   <section class="sheet" id="sheet" aria-label="Build sheet"></section>
   <section class="sec" style="border:0">
+    <h2>Reference builds</h2>
+    <p class="foot">Published meta builds, copied from the sites named and checked against game data. Open one to see it on the sheet, then edit or save it.</p>
+    <ul class="saved" id="refs"><li class="empty">Loading…</li></ul>
+  </section>
+  <section class="sec" style="border:0">
     <h2>Saved builds</h2>
     <p class="foot">Saved in this browser only.</p>
     <ul class="saved" id="saved"></ul>
@@ -256,7 +261,7 @@ function render(fresh) {
   <div class="head"><div>
     <h2>${esc(b.title || 'Untitled build')}</h2>
     <div class="tags"><span class="tag">${esc(b.profession)}</span><span class="tag">${esc(el ? el.name : 'Core')}</span>${[b.mode, b.role, b.difficulty && b.difficulty + ' rotation'].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
-    <p>${esc(b.summary || '')}</p></div>
+    <p>${esc(b.summary || '')}</p>${b.source && /^https:\/\//.test(b.source.url || '') ? `<p class="foot">Source: <a href="${esc(b.source.url)}" target="_blank" rel="noopener">${esc(b.source.name)}</a>${b.source.benchmark ? ' · ' + esc(b.source.benchmark) : ''}${b.source.updated ? ' · updated ' + esc(b.source.updated) : ''}</p>` : ''}</div>
     <div><label class="lbl" for="prof">Profession</label><select id="prof">${opt(F.profs(), b.profession)}</select>
     <p class="lbl" style="margin-top:12px">In-game chat code</p>
     <div class="code"><input id="code" readonly value="${esc(code || 'Fix the errors below to get a code')}" aria-label="Chat code"><button id="copy" ${code ? '' : 'disabled'}>Copy</button></div>
@@ -365,6 +370,15 @@ $('#saved').addEventListener('click', e => {
   if (e.target.dataset.del) { all.splice(+e.target.dataset.del, 1); store.set(all); renderSaved(); }
 });
 
+let REFS = [];
+function renderRefs() {
+  $('#refs').innerHTML = REFS.length ? REFS.map((r, i) => `<li><span><b>${esc(r.title)}</b> · ${esc(r.profession)} · ${esc(r.mode)} · <span class="foot">${esc(r.source?.name || '')}${r.source?.benchmark ? ', ' + esc(r.source.benchmark) : ''}</span></span><span class="row"><button data-ref="${i}">Open</button></span></li>`).join('') : '<li class="empty">No reference builds.</li>';
+}
+$('#refs').addEventListener('click', e => {
+  const i = e.target.dataset.ref; if (i === undefined) return;
+  build = JSON.parse(JSON.stringify(REFS[+i])); render(true); $('#sheet').scrollIntoView({ behavior: 'smooth' });
+});
+
 const SCHEMA = `{"title":"short name","profession":"Guardian","elite":"Firebrand or Core","mode":"game mode","role":"e.g. Power DPS, Heal Quickness","difficulty":"Easy|Medium|Hard",
 "specializations":[{"name":"Core spec","traits":["Adept trait","Master trait","Grandmaster trait"]},{"name":"Core spec","traits":["…","…","…"]},{"name":"Elite or core spec","traits":["…","…","…"]}],
 "heal":"skill","utilities":["skill","skill","skill"],"elite_skill":"skill","legends":["only for Revenant"],"pets":["only for Ranger","…"],
@@ -456,6 +470,7 @@ fetch('data.json').then(r => r.json()).then(d => {
   $('#lock').innerHTML = '<option>Any</option>' + F.profs().map(p => `<option>${esc(p)}</option>`).join('');
   try { $('#req').value = sessionStorage.getItem('forge.draft') || ''; } catch {}
   const all = store.get(); build = all[0] ? all[0].build : blank('Guardian'); render(); renderSaved();
+  fetch('builds.json').then(r => r.json()).then(list => { REFS = Array.isArray(list) ? list : []; renderRefs(); }).catch(() => { REFS = []; renderRefs(); });
   $('#foot').textContent = `Game data: official Guild Wars 2 API, build ${d.v}. ${F.profs().length} professions, ${F.profs().reduce((n, p) => n + F.P(p).specs.length, 0)} specializations. Guild Wars 2 is a trademark of ArenaNet; this is an unofficial fan tool.`;
   status('Checking for Claude…'); busy(true); $('#stop').hidden = true;
   const ready = window.claude?.use ? window.claude.use('sample') : Promise.resolve(null);

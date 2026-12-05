@@ -143,6 +143,14 @@ Each specialization also has `"b": { "trait name": [[attribute, value, situation
 
 If the game adds something the script doesn't understand (a new profession mechanic, a new weapon flag), fix the script in the same pull request rather than hand-editing `data.json`, so the next refresh doesn't undo your fix.
 
+### Reference builds
+
+`builds.json` holds published meta builds (from Snow Crows and MetaBattle) in the same shape the generator returns, plus a `source` object with the site, URL, benchmark or rating, and update date. The page lists them under Reference builds; Open loads one onto the sheet. Each entry must pass `Forge.validate` with no errors. Update them by hand after balance patches.
+
+### Weapons from elite specializations
+
+Since Secrets of the Obscure, Weaponmaster Training lets any specialization use weapons that came with an elite specialization (for example Shield on a Conduit Revenant). `validate` gives a warning, not an error, when such a weapon is used without its elite specialization.
+
 ### Known data limits
 
 - Revenant legend skill palette ids are not exposed by the API, so Revenant chat codes set the legends but not individual utility skill slots.
