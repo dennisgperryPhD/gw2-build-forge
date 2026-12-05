@@ -12,6 +12,7 @@
  */
 
 const API = 'https://api.guildwars2.com/v2/';
+const WIKI = 'https://wiki.guildwars2.com/api.php';
 // Descriptions are cut at a word boundary to keep data.json small (the model reads it).
 const MAX = { trait: 109, weapon: 95, skill: 110 };
 
@@ -82,6 +83,49 @@ export function traitBonus(t) {
 const GEAR_SLOT = { Helm: 'Helm', Shoulders: 'Shoulders', Coat: 'Coat', Gloves: 'Gloves', Leggings: 'Leggings', Boots: 'Boots', Accessory: 'Accessory', Amulet: 'Amulet', Ring: 'Ring' };
 const TWO_HANDED = ['Greatsword', 'Hammer', 'LongBow', 'Rifle', 'ShortBow', 'Staff', 'Spear', 'Harpoon', 'Speargun', 'Trident'];
 
+// Keeps only food and utility lines that matter in a fight (drops experience, karma, gold and
+// magic find lines). Returns the lines joined with '; ', or null if nothing useful is left.
+export function foodText(nm, raw) {
+  const lines = raw.map(clean).filter(l => l && !/experience|karma|magic find|gold (from|find)|fishing|wxp|during (the )?(lunar|halloween|wintersday|dragon bash)/i.test(l));
+  const useful = lines.filter(l => /^[+-]\d|^gain /i.test(l));
+  if (!useful.length || /slaying/i.test(nm) || lines.every(l => /damage (vs\.?|from) /i.test(l))) return null;
+  return lines.join('; ');
+}
+
+// Reads the effect lines from a wiki page's {{nourishment|duration|effects|...}} template.
+export function wikiNourishment(wikitext) {
+  const t = String(wikitext || '').replace(/\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]/g, '$1');
+  const m = t.match(/\{\{\s*nourishment\s*\|[^|}]*\|([\s\S]*?)(?:\|\s*\w+\s*=|\}\})/i);
+  return m ? m[1].split(/<br\s*\/?>|\n/i) : null;
+}
+
+/*
+ * Food the API gives no effect text for (feasts, including the ascended gourmet foods, and a few
+ * newer foods). The official wiki lists their effects, so read them from there, 50 pages a call.
+ * A feast is stored under its own name, which is also the name of the food it serves for gourmet feasts.
+ */
+export async function wikiFood(names, getWiki, known = {}) {
+  const out = {}, todo = names.filter(n => !(n in known));
+  for (let i = 0; i < todo.length; i += 50) {
+    const r = await getWiki(todo.slice(i, i + 50));
+    for (const pg of Object.values(r?.query?.pages || {})) {
+      const text = pg.revisions?.[0]?.slots?.main?.['*'] ?? pg.revisions?.[0]?.['*'];
+      const lines = wikiNourishment(text), t = lines && foodText(pg.title, lines);
+      if (t) out[pg.title] = t;
+    }
+  }
+  return out;
+}
+
+async function wikiGet(titles) {
+  const q = new URLSearchParams({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', format: 'json', origin: '*', titles: titles.join('|') });
+  for (let k = 0; ; k++) {
+    try { const r = await fetch(WIKI + '?' + q); if (r.ok) return r.json(); if (k >= 3) throw new Error(r.status); }
+    catch (e) { if (k >= 3) throw e; }
+    await new Promise(res => setTimeout(res, 1000 * (k + 1)));
+  }
+}
+
 /*
  * Reads every item once (paged, about 370 requests) and keeps what Build Forge needs:
  * attribute budgets and armor defense per slot, plus the runes, sigils, relics, food,
@@ -89,7 +133,7 @@ const TWO_HANDED = ['Greatsword', 'Hammer', 'LongBow', 'Rifle', 'ShortBow', 'Sta
  */
 export async function scanItems(get, log = () => {}) {
   const gear = { adj: { Exotic: {}, Ascended: {} }, def: { Exotic: {}, Ascended: {} }, two: TWO_HANDED.slice(0, 7).map(w => w === 'LongBow' ? 'Longbow' : w === 'ShortBow' ? 'Shortbow' : w) };
-  const up = { rune: {}, sigil: {}, relic: {}, food: {}, util: {}, inf: {} };
+  const up = { rune: {}, sigil: {}, relic: {}, food: {}, util: {}, inf: {} }, noText = [];
   const take = it => {
     const d = it.details || {}, rar = it.rarity === 'Legendary' ? 'Ascended' : it.rarity;
     if (['Armor', 'Weapon', 'Trinket', 'Back'].includes(it.type) && it.level === 80 && gear.adj[rar] && d.attribute_adjustment) {
@@ -112,12 +156,11 @@ export async function scanItems(get, log = () => {}) {
       const at = (d.infix_upgrade?.attributes || []).filter(a => a.attribute !== 'AgonyResistance');
       const ar = (d.infix_upgrade?.attributes || []).find(a => a.attribute === 'AgonyResistance');
       if (at.length === 1 && ATTR[at[0].attribute]) up.inf[nm] = [at[0].attribute === 'Healing' ? 'Healing Power' : ATTR[at[0].attribute], at[0].modifier, ar ? ar.modifier : 0];
-    } else if (it.type === 'Consumable' && (d.type === 'Food' || d.type === 'Utility') && it.level >= 80 && d.description) {
-      // Keep only lines that matter in a fight; drop experience, karma, gold and magic find lines.
-      const lines = d.description.split(/\n|<br>/).map(clean).filter(l => l && !/experience|karma|magic find|gold from|fishing|during (the )?(lunar|halloween|wintersday|dragon bash)/i.test(l));
-      const useful = lines.filter(l => /^[+-]\d|^gain /i.test(l));
-      if (!useful.length || /slaying/i.test(nm) || lines.every(l => /damage (vs\.?|from) /i.test(l))) return;
-      (d.type === 'Food' ? up.food : up.util)[nm] = lines.join('; ');
+    } else if (it.type === 'Consumable' && (d.type === 'Food' || d.type === 'Utility') && it.level >= 80) {
+      // Feasts and some newer foods have no effect text in the API; their names go to the wiki step.
+      if (!d.description) { noText.push(nm); return; }
+      const t = foodText(nm, d.description.split(/\n|<br>/));
+      if (t) (d.type === 'Food' ? up.food : up.util)[nm] = t;
     }
   };
   const first = await get('items?page=0&page_size=200', true);
@@ -128,7 +171,7 @@ export async function scanItems(get, log = () => {}) {
   await Promise.all([worker(), worker(), worker()]);
   const sortObj = o => Object.fromEntries(Object.entries(o).sort((a, b) => a[0].localeCompare(b[0])));
   for (const k in up) up[k] = sortObj(up[k]);
-  return { gear, up };
+  return { gear, up, noText: [...new Set(noText)].sort() };
 }
 
 /*
@@ -158,7 +201,7 @@ async function apiGet(path, pages) {
   }
 }
 
-export async function buildData(get = apiGet, log = () => {}) {
+export async function buildData(get = apiGet, log = () => {}, getWiki = wikiGet) {
   // Fetch many ids in batches of 200 (the API limit).
   async function many(endpoint, ids) {
     ids = [...new Set(ids)].filter(Boolean);
@@ -295,7 +338,12 @@ export async function buildData(get = apiGet, log = () => {}) {
   for (const k in stats) stats[k] = stats[k].list;
 
   log('items (runes, sigils, relics, food, utility, infusions, gear budgets)');
-  const { gear, up } = await scanItems(get, log);
+  const { gear, up, noText } = await scanItems(get, log);
+  if (getWiki) {
+    log(`wiki effects for ${noText.length} foods without API text`);
+    Object.assign(up.food, await wikiFood(noText, getWiki, up.food));
+    up.food = Object.fromEntries(Object.entries(up.food).sort((a, b) => a[0].localeCompare(b[0])));
+  }
 
   return { v, prof, legends: legendsOut, pets, skillInfo, stats, statv, gear, up };
 }
