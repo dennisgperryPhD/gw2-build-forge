@@ -261,9 +261,9 @@
       const names = [...s.mi, ...(x.traits || []).map(t => { const m = s.ma.find(q => norm(q[0]) === norm(t)); return m && m[0]; }).filter(Boolean)];
       for (const tn of names) for (const bo of (s.b || {})[tn] || []) {
         const [a, v, cond, s0, alt] = bo, src = s0 || '';
-        if (cond) { out.possible.push(`${tn} (${s.n}): ${src ? `+${v}% of ${src} as ${a}` : a === 'Crit' ? `+${v}% critical chance` : `+${v} ${a}`}, situational`); continue; }
+        if (cond) { out.possible.push(`${tn} (${s.n}): ${a === 'Crit' ? `+${v}% critical chance${src ? ' ' + src.toLowerCase() : ''}` : src ? `+${v}% of ${src} as ${a}` : `+${v} ${a}`}, situational`); continue; }
         if (alt !== undefined) out.approx.push(`${tn}: the game data lists ${v}${src ? '%' : ''} and ${alt}${src ? '%' : ''} for different game modes without saying which is which; ${v}${src ? '%' : ''} is counted.`);
-        if (src) conv.push([tn, a, v, src]); else if (a === 'Crit') pct.crit += v; else tAdd[a] = (tAdd[a] || 0) + v;
+        if (src && a !== 'Crit') conv.push([tn, a, v, src]); else if (a === 'Crit') pct.crit += v; else tAdd[a] = (tAdd[a] || 0) + v;
       }
     }
     part('Traits (always on)', tAdd);

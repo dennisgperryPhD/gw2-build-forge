@@ -67,8 +67,12 @@ export function traitBonus(t) {
       if (seen.has('c' + a + src)) { altValue(a, src, f.percent); continue; } seen.add('c' + a + src);
       out.push([a, f.percent, situational(ATTR_WORD[a] || a.toLowerCase(), ''), src]);
     } else if (f.type === 'Percent' && f.text === 'Critical Chance Increase') {
-      if (seen.has('crit')) continue; seen.add('crit');
+      if (seen.has('crit')) { altValue('Crit', 0, f.percent); continue; } seen.add('crit');
       out.push(['Crit', f.percent, f.percent >= 50 ? 1 : situational('critical', '')]);
+    } else if (f.type === 'Percent' && /^Critical Chance Increase (at|on|while|below|above) /i.test(f.text || '')) {
+      // e.g. Brutal Momentum: "Critical Chance Increase at Full Endurance" 33. Always situational;
+      // the condition goes in the source slot so the page can name it.
+      out.push(['Crit', f.percent, 1, f.text.replace(/^Critical Chance Increase /i, '')]);
     }
   }
   return out;
