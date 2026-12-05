@@ -23,10 +23,142 @@ const ATTR = {
 };
 const SLOT = { Heal: 'H', Utility: 'U', Elite: 'E' };
 
-export async function buildData(get = path => fetch(API + path).then(r => {
-  if (!r.ok) throw new Error(`${r.status} ${r.statusText} for ${path}`);
-  return r.json();
-}), log = () => {}) {
+// Strip the API's markup (<c=@reminder>…</c>, <br>) and squeeze spaces.
+const clean = s => String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\.(?=[A-Z])/g, '. ').replace(/\s+/g, ' ').trim();
+const cut = (s, max) => { s = clean(s); return s.length <= max ? s : s.slice(0, max).replace(/\s\S*$/, '').replace(/[,;:]+$/, '').trimEnd() + '…'; };
+
+// Words that make a trait's stat bonus situational (shown as "possible", not added to totals).
+const COND = /\b(while|when|whenever|after|under|if|during|below|above|each|per|wield|wielding|attuned|attunement|against|in combat|kill|stacks?|fury|might|shroud|form|stance|signet|aura|overload|carapace|berserk|mech|attacks?|skills? grants?)\b/i;
+const ATTR_WORD = { Power: 'power', Precision: 'precision', Toughness: 'toughness', Vitality: 'vitality', Ferocity: 'ferocity', 'Condition Damage': 'condition damage', 'Healing Power': 'healing', Concentration: 'concentration', Expertise: 'expertise' };
+
+/*
+ * Stat bonuses a trait gives, from its API facts. Each entry is
+ *   [attribute, value, conditional]           flat bonus, e.g. ['Power', 120, 0]
+ *   [attribute, percent, conditional, source] conversion, e.g. ['Ferocity', 7, 0, 'Precision']
+ *   ['Crit', percent, conditional]            critical chance in percentage points
+ * A fifth element, when present, is the value the game lists for another game mode (source is then 0 for flat bonuses).
+ * The API does not say which bonuses are always on, so a bonus counts as unconditional only
+ * when the sentence that mentions it has no situational wording. Facts that repeat a target
+ * without new text are competitive-mode values and are skipped. This is a best effort.
+ */
+export function traitBonus(t) {
+  const desc = clean(t.description), sentences = desc.split(/(?<=\.)\s+/);
+  const situational = (word, text) => {
+    if (text && /additional|while|when|bonus|per|max/i.test(text)) return 1;
+    const sen = sentences.find(x => x.toLowerCase().includes(word));
+    return !sen || COND.test(sen) ? 1 : 0;
+  };
+  // Bonuses that go to pets only are not the player's.
+  if (sentences.some(x => /\bpets? gains?\b/i.test(x) && !/\byou\b/i.test(x)) && !/\byou\b.*\bgain/i.test(desc)) return [];
+  const out = [], seen = new Set();
+  // A repeated fact with a different value is the same bonus in another game mode. The API does not say
+  // which mode is which, so the first value is kept and the other is stored as [.., source or 0, other].
+  const altValue = (a, src, v) => { const e = out.find(x => x[0] === a && (x[3] || 0) === src); if (e && v !== e[1] && e.length < 5) { e[3] = src; e[4] = v; } };
+  for (const f of t.facts || []) {
+    if (f.type === 'AttributeAdjust' && ATTR[f.target]) {
+      if (f.text && /siphon|life steal|damage|heal|barrier|minion/i.test(f.text)) continue; // damage, heal and barrier amounts, not attributes
+      const a = f.target === 'Healing' ? 'Healing Power' : ATTR[f.target], key = 'a' + a + (f.text || '');
+      if (seen.has(key) || (!f.text && seen.has('a' + a))) { altValue(a, 0, f.value); continue; } seen.add(key); seen.add('a' + a);
+      // "Gain ferocity, and additional ferocity while attuned to air": the plain fact is the always-on part.
+      const base = !f.text && (t.facts || []).some(g => g !== f && g.type === 'AttributeAdjust' && g.target === f.target && /additional/i.test(g.text || ''));
+      out.push([a, f.value, base ? 0 : situational(ATTR_WORD[a] || a.toLowerCase(), f.text)]);
+    } else if (f.type === 'BuffConversion' && ATTR[f.target] && ATTR[f.source]) {
+      const a = f.target === 'Healing' ? 'Healing Power' : ATTR[f.target], src = f.source === 'Healing' ? 'Healing Power' : ATTR[f.source];
+      if (seen.has('c' + a + src)) { altValue(a, src, f.percent); continue; } seen.add('c' + a + src);
+      out.push([a, f.percent, situational(ATTR_WORD[a] || a.toLowerCase(), ''), src]);
+    } else if (f.type === 'Percent' && f.text === 'Critical Chance Increase') {
+      if (seen.has('crit')) { altValue('Crit', 0, f.percent); continue; } seen.add('crit');
+      out.push(['Crit', f.percent, f.percent >= 50 ? 1 : situational('critical', '')]);
+    } else if (f.type === 'Percent' && /^Critical Chance Increase (at|on|while|below|above) /i.test(f.text || '')) {
+      // e.g. Brutal Momentum: "Critical Chance Increase at Full Endurance" 33. Always situational;
+      // the condition goes in the source slot so the page can name it.
+      out.push(['Crit', f.percent, 1, f.text.replace(/^Critical Chance Increase /i, '')]);
+    }
+  }
+  return out;
+}
+
+// Gear slots whose attribute budget comes from the API (attribute_adjustment on level 80 items).
+const GEAR_SLOT = { Helm: 'Helm', Shoulders: 'Shoulders', Coat: 'Coat', Gloves: 'Gloves', Leggings: 'Leggings', Boots: 'Boots', Accessory: 'Accessory', Amulet: 'Amulet', Ring: 'Ring' };
+const TWO_HANDED = ['Greatsword', 'Hammer', 'LongBow', 'Rifle', 'ShortBow', 'Staff', 'Spear', 'Harpoon', 'Speargun', 'Trident'];
+
+/*
+ * Reads every item once (paged, about 370 requests) and keeps what Build Forge needs:
+ * attribute budgets and armor defense per slot, plus the runes, sigils, relics, food,
+ * utility consumables and infusions a level 80 character actually uses.
+ */
+export async function scanItems(get, log = () => {}) {
+  const gear = { adj: { Exotic: {}, Ascended: {} }, def: { Exotic: {}, Ascended: {} }, two: TWO_HANDED.slice(0, 7).map(w => w === 'LongBow' ? 'Longbow' : w === 'ShortBow' ? 'Shortbow' : w) };
+  const up = { rune: {}, sigil: {}, relic: {}, food: {}, util: {}, inf: {} };
+  const take = it => {
+    const d = it.details || {}, rar = it.rarity === 'Legendary' ? 'Ascended' : it.rarity;
+    if (['Armor', 'Weapon', 'Trinket', 'Back'].includes(it.type) && it.level === 80 && gear.adj[rar] && d.attribute_adjustment) {
+      let slot = it.type === 'Back' ? 'Back' : it.type === 'Weapon' ? (TWO_HANDED.includes(d.type) ? 'Two-handed' : 'One-handed') : GEAR_SLOT[d.type];
+      // A few old items carry a smaller budget; the current one is the largest.
+      if (slot) gear.adj[rar][slot] = Math.max(gear.adj[rar][slot] || 0, d.attribute_adjustment);
+      if (it.type === 'Armor' && GEAR_SLOT[d.type] && d.weight_class && d.defense) {
+        const w = gear.def[rar][d.weight_class] = gear.def[rar][d.weight_class] || {};
+        if (!(d.type in w)) w[d.type] = d.defense;
+      }
+      if (it.type === 'Weapon' && d.type === 'Shield' && d.defense && !gear.def[rar].Shield) gear.def[rar].Shield = d.defense;
+    }
+    const nm = it.name;
+    if (!nm) return;
+    if (it.type === 'UpgradeComponent' && d.type === 'Rune' && it.rarity === 'Exotic' && /^Superior Rune of /.test(nm) && (d.bonuses || []).length === 6) up.rune[nm] = d.bonuses.map(b => clean(b));
+    else if (it.type === 'UpgradeComponent' && d.type === 'Sigil' && it.rarity === 'Exotic' && /^Superior Sigil of /.test(nm)) up.sigil[nm] = cut(d.infix_upgrade?.buff?.description, 110);
+    else if (it.type === 'Relic' && /^Relic of /.test(nm) && !(nm in up.relic)) up.relic[nm] = cut(it.description, 110);
+    else if (it.type === 'UpgradeComponent' && (d.infusion_upgrade_flags || []).includes('Infusion') &&
+      /^(\w+ \+\d+ Agony Infusion|\w+ WvW Infusion|(Mighty|Precise|Resilient|Vital|Malign|Healing|Expertise|Concentration|Ferocious|Mystic) Infusion|Crystal Infusion of .+)$/.test(nm)) {
+      const at = (d.infix_upgrade?.attributes || []).filter(a => a.attribute !== 'AgonyResistance');
+      const ar = (d.infix_upgrade?.attributes || []).find(a => a.attribute === 'AgonyResistance');
+      if (at.length === 1 && ATTR[at[0].attribute]) up.inf[nm] = [at[0].attribute === 'Healing' ? 'Healing Power' : ATTR[at[0].attribute], at[0].modifier, ar ? ar.modifier : 0];
+    } else if (it.type === 'Consumable' && (d.type === 'Food' || d.type === 'Utility') && it.level >= 80 && d.description) {
+      // Keep only lines that matter in a fight; drop experience, karma, gold and magic find lines.
+      const lines = d.description.split(/\n|<br>/).map(clean).filter(l => l && !/experience|karma|magic find|gold from|fishing|during (the )?(lunar|halloween|wintersday|dragon bash)/i.test(l));
+      const useful = lines.filter(l => /^[+-]\d|^gain /i.test(l));
+      if (!useful.length || /slaying/i.test(nm) || lines.every(l => /damage (vs\.?|from) /i.test(l))) return;
+      (d.type === 'Food' ? up.food : up.util)[nm] = lines.join('; ');
+    }
+  };
+  const first = await get('items?page=0&page_size=200', true);
+  const total = first.pages; first.list.forEach(take);
+  const pages = []; for (let p = 1; p < total; p++) pages.push(p);
+  let done = 1;
+  const worker = async () => { while (pages.length) { const p = pages.shift(); (await get(`items?page=${p}&page_size=200`)).forEach(take); if (++done % 50 === 0) log(`items page ${done} of ${total}`); } };
+  await Promise.all([worker(), worker(), worker()]);
+  const sortObj = o => Object.fromEntries(Object.entries(o).sort((a, b) => a[0].localeCompare(b[0])));
+  for (const k in up) up[k] = sortObj(up[k]);
+  return { gear, up };
+}
+
+/*
+ * Attribute values per stat combination: [attribute, multiplier, trinket bonus] in the same
+ * order as data.stats. A slot's value is round(budget * multiplier + bonus); armor and weapons
+ * use bonus 0, ascended trinkets and backs use the bonus (checked against real items).
+ */
+export function statValues(all, chosenIds) {
+  const out = {};
+  for (const [name, id] of Object.entries(chosenIds)) {
+    const s = all.find(x => x.id === id), keyOf = x => x.attributes.map(a => a.attribute).sort().join();
+    const t = all.find(x => x.name === name && keyOf(x) === keyOf(s) && x.attributes.some(a => a.value > 0 && a.multiplier > 0));
+    out[name] = [...s.attributes].sort((a, b) => (b.multiplier || 0) - (a.multiplier || 0)).map(a => [
+      a.attribute === 'Healing' ? 'Healing Power' : ATTR[a.attribute] || a.attribute, a.multiplier,
+      t ? t.attributes.find(x => x.attribute === a.attribute)?.value || 0 : 0]);
+  }
+  return out;
+}
+
+// Fetch one API path. With pages set, also return the X-Page-Total header. Retries busy responses.
+async function apiGet(path, pages) {
+  for (let tryNo = 0; ; tryNo++) {
+    const r = await fetch(API + path);
+    if (r.ok) { const list = await r.json(); return pages ? { list, pages: +r.headers.get('X-Page-Total') } : list; }
+    if (tryNo >= 4 || ![429, 500, 502, 503, 504].includes(r.status)) throw new Error(`${r.status} ${r.statusText} for ${path}`);
+    await new Promise(z => setTimeout(z, 2000 * (tryNo + 1)));
+  }
+}
+
+export async function buildData(get = apiGet, log = () => {}) {
   // Fetch many ids in batches of 200 (the API limit).
   async function many(endpoint, ids) {
     ids = [...new Set(ids)].filter(Boolean);
@@ -39,11 +171,7 @@ export async function buildData(get = path => fetch(API + path).then(r => {
   }
   const byId = list => new Map(list.map(x => [x.id, x]));
   // Strip the API's markup (<c=@reminder>…</c>, <br>), then shorten to max characters.
-  const text = (s, max) => {
-    s = String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\.(?=[A-Z])/g, '. ').replace(/\s+/g, ' ').trim();
-    if (s.length <= max) return s;
-    return s.slice(0, max).replace(/\s\S*$/, '').replace(/[,;:]+$/, '').trimEnd() + '…';
-  };
+  const text = cut;
   const recharge = sk => (sk?.facts || []).find(f => f.type === 'Recharge')?.value || 0;
 
   log('build');
@@ -83,6 +211,9 @@ export async function buildData(get = path => fetch(API + path).then(r => {
       e: s.elite ? 1 : 0,
       mi: s.minor_traits.map(id => traits.get(id)?.name || ''),
       ma: s.major_traits.map(id => { const t = traits.get(id); return [t?.name || '', text(t?.description, MAX.trait)]; }),
+      // Stat bonuses by trait name (see traitBonus); only traits that have any.
+      b: Object.fromEntries([...s.minor_traits, ...s.major_traits].map(id => traits.get(id)).filter(Boolean)
+        .map(t => [t.name, traitBonus(t)]).filter(([, v]) => v.length)),
     }));
 
     // Heal, utility and elite skills, keyed by palette id (what chat codes use).
@@ -152,17 +283,21 @@ export async function buildData(get = path => fetch(API + path).then(r => {
   // Combined names such as "Dire and Rabid" are left out. Attributes are listed major first
   // (highest multiplier), taken from the first entry of that name that has multipliers.
   log('itemstats');
-  const stats = {};
-  for (const s of await many('itemstats', await get('itemstats'))) {
+  const stats = {}, allStats = await many('itemstats', await get('itemstats'));
+  for (const s of allStats) {
     if (!s.name || s.name.includes(' and ') || s.attributes.length < 3) continue;
     if (s.name in stats && stats[s.name].ranked) continue;
     const ranked = s.attributes.some(a => a.multiplier > 0);
     const attrs = [...s.attributes].sort((a, b) => (b.multiplier || 0) - (a.multiplier || 0));
-    stats[s.name] = { ranked, list: attrs.map(a => ATTR[a.attribute] || a.attribute) };
+    stats[s.name] = { ranked, id: s.id, list: attrs.map(a => ATTR[a.attribute] || a.attribute) };
   }
+  const statv = statValues(allStats, Object.fromEntries(Object.entries(stats).filter(([, x]) => x.ranked).map(([k, x]) => [k, x.id])));
   for (const k in stats) stats[k] = stats[k].list;
 
-  return { v, prof, legends: legendsOut, pets, skillInfo, stats };
+  log('items (runes, sigils, relics, food, utility, infusions, gear budgets)');
+  const { gear, up } = await scanItems(get, log);
+
+  return { v, prof, legends: legendsOut, pets, skillInfo, stats, statv, gear, up };
 }
 
 // Command line entry point (Node only)
@@ -173,5 +308,6 @@ if (typeof process !== 'undefined' && process.argv?.[1] && import.meta.url === (
   const data = await buildData(undefined, step => console.error('Fetching ' + step + '…'));
   await writeFile(out, JSON.stringify(data));
   const n = Object.values(data.prof).reduce((a, p) => a + p.specs.length, 0);
-  console.error(`Wrote ${out}: API build ${data.v}, ${Object.keys(data.prof).length} professions, ${n} specializations, ${Object.keys(data.skillInfo).length} skill descriptions, ${Object.keys(data.stats).length} stat combos.`);
+  console.error(`Wrote ${out}: API build ${data.v}, ${Object.keys(data.prof).length} professions, ${n} specializations, ${Object.keys(data.skillInfo).length} skill descriptions, ${Object.keys(data.stats).length} stat combos, ` +
+    Object.entries(data.up).map(([k, o]) => `${Object.keys(o).length} ${k}`).join(', ') + '.');
 }

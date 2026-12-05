@@ -128,6 +128,7 @@
         if (!v) W.push(`Equipment: ${sl} has no stats`); else if (!findStat(v)) E.push(`Equipment ${sl}: "${v}" is not a stat combination in game data`);
       });
       Object.entries(eq.weapons || {}).forEach(([sl, v]) => { if (v && !findStat(v)) E.push(`Equipment ${sl}: "${v}" is not a stat combination in game data`); });
+      checkUpgrades(eq, prof, [ws.set1 || [], ws.set2 || []], E, W);
     }
     if (prof !== 'Revenant') (b.utility_swaps || []).forEach(sw => {
       const s = p.skills.find(x => norm(x[1]) === norm(sw.in));
@@ -140,6 +141,157 @@
     });
     (b.weapon_alternatives || []).forEach(a => (a.set || []).forEach(n => { if (n && !p.weapons.some(x => norm(x[0]) === norm(n))) W.push(`Alternative loadout: ${prof} cannot use "${n}"`); }));
     return { errors: E, warnings: W, out };
+  }
+
+  /* ---------- Upgrades and consumables (runes, sigils, relics, food, utility, infusions) ---------- */
+  const UPK = { rune: 'rune', sigil: 'sigil', relic: 'relic', food: 'food', utility: 'util', util: 'util', infusion: 'inf', inf: 'inf' };
+  const upList = kind => (D.up || {})[UPK[kind]] || {};
+  const upNorm = n => norm(n).replace(/^superior /, '').replace(/^(rune|sigil|relic) of (the )?/, '$1 of ');
+  // Canonical game name for an upgrade, or undefined if the game has no such item.
+  function findUp(kind, n) {
+    if (!n) return; const L = upList(kind), k = upNorm(n);
+    return Object.keys(L).find(x => upNorm(x) === k) || Object.keys(L).find(x => upNorm(x) === upNorm((kind === 'rune' ? 'Rune of ' : kind === 'sigil' ? 'Sigil of ' : kind === 'relic' ? 'Relic of ' : '') + n));
+  }
+  const splitList = v => (Array.isArray(v) ? v : String(v || '').split(/\s+\+\s+|\s*[,;\/]\s*|\s+and\s+/)).map(x => String(x).trim()).filter(Boolean);
+  // "16x Mighty WvW Infusion, 2 Precise WvW Infusion" or [{name, count}] -> [{name, count, given}]
+  function parseInfusions(v) {
+    const parts = Array.isArray(v) ? v.map(x => typeof x === 'string' ? x : `${x.count || ''}x ${x.name || ''}`) : String(v || '').split(/\s*[,;]\s*|\s+and\s+/);
+    return parts.map(x => String(x).trim()).filter(Boolean).map(x => {
+      let m = x.match(/^(\d+)\s*[x×]?\s+(.+)$/i) || x.match(/^(.+?)\s*[x×]\s*(\d+)$/i);
+      if (m && /^\d+$/.test(m[2])) m = [m[0], m[2], m[1]];
+      return m ? { name: m[2].trim(), count: +m[1], given: true } : { name: x, count: 0, given: false };
+    });
+  }
+  function upgradesText(kind) {
+    const L = upList(kind);
+    if (UPK[kind] === 'rune') return Object.entries(L).map(([n, b]) => `${n}: ${b.join(', ')}`).join('\n');
+    if (UPK[kind] === 'inf') return Object.entries(L).map(([n, a]) => `${n}: +${a[1]} ${a[0]}${a[2] ? `, +${a[2]} Agony Resistance` : ''}`).join('\n');
+    return Object.entries(L).map(([n, t]) => `${n}: ${t}`).join('\n');
+  }
+  function checkUpgrades(eq, prof, sets, E, W) {
+    if (!D.up) return;
+    if (eq.rune && !findUp('rune', eq.rune)) E.push(`Equipment rune: "${eq.rune}" is not a Superior Rune in game data`);
+    [['sigils_set1', 0], ['sigils_set2', 1]].forEach(([k, i]) => {
+      const list = splitList(eq[k]); if (!list.length) return;
+      if (i === 1 && !(sets[1] || []).filter(Boolean).length) return;
+      list.forEach(n => { if (!findUp('sigil', n)) E.push(`Equipment sigils, set ${i + 1}: "${n}" is not a Superior Sigil in game data`); });
+      if (list.length > 2) E.push(`Equipment sigils, set ${i + 1}: a weapon set holds at most 2 sigils`);
+      const c = list.map(n => findUp('sigil', n)).filter(Boolean); if (new Set(c).size < c.length) W.push(`Sigils, set ${i + 1}: the same sigil twice does not stack`);
+    });
+    if (eq.relic && !findUp('relic', eq.relic)) E.push(`Equipment relic: "${eq.relic}" is not a relic in game data`);
+    if (eq.food && !findUp('food', eq.food)) E.push(`Equipment food: "${eq.food}" is not a level 80 food with combat effects in game data`);
+    if (eq.utility && !findUp('utility', eq.utility)) E.push(`Equipment utility: "${eq.utility}" is not a level 80 utility consumable in game data`);
+    const inf = parseInfusions(eq.infusions);
+    inf.forEach(x => { if (!findUp('infusion', x.name)) E.push(`Equipment infusions: "${x.name}" is not a stat infusion in game data (use e.g. "18x Mighty WvW Infusion")`); });
+    const n = inf.reduce((a, x) => a + (x.count || 0), 0); if (n > 18) W.push(`Infusions: ${n} listed, but a full ascended set has 18 slots`);
+  }
+
+  /* ---------- Attribute totals ---------- */
+  // Base health at level 80 and armor weight by profession (from the GW2 wiki; the API does not list them).
+  const PBASE = { Guardian: [1645, 'Heavy'], Warrior: [9212, 'Heavy'], Revenant: [5922, 'Heavy'], Engineer: [5922, 'Medium'], Ranger: [5922, 'Medium'], Thief: [1645, 'Medium'], Elementalist: [1645, 'Light'], Mesmer: [5922, 'Light'], Necromancer: [9212, 'Light'] };
+  const ATTRS = ['Power', 'Precision', 'Toughness', 'Vitality', 'Ferocity', 'Condition Damage', 'Expertise', 'Concentration', 'Healing Power'];
+  const ANAME = s => { const k = norm(s).replace(/^healing$/, 'healing power'); return ATTRS.find(a => norm(a) === k); };
+  const SLOTADJ = { Helm: 'Helm', Shoulders: 'Shoulders', Coat: 'Coat', Gloves: 'Gloves', Leggings: 'Leggings', Boots: 'Boots', Back: 'Back', 'Accessory 1': 'Accessory', 'Accessory 2': 'Accessory', Amulet: 'Amulet', 'Ring 1': 'Ring', 'Ring 2': 'Ring' };
+  // One bonus line ("+100 Power", "+10% Boon Duration", "Gain Power Equal to 3% of Your Precision") -> effect, or null.
+  function parseLine(l) {
+    l = String(l || '').trim().replace(/\.$/, ''); let m;
+    if ((m = l.match(/^\+(\d+) to All (Stats|Attributes)$/i))) return { all: +m[1] };
+    if ((m = l.match(/^\+(\d+) ([A-Za-z ]+)$/)) && ANAME(m[2])) return { a: ANAME(m[2]), v: +m[1] };
+    if ((m = l.match(/^\+(\d+)% (Boon|Condition) Duration$/i))) return { [m[2].toLowerCase() === 'boon' ? 'bd' : 'cd']: +m[1] };
+    if ((m = l.match(/^\+(\d+)% Critical (Hit )?Chance$/i))) return { crit: +m[1] };
+    if ((m = l.match(/^Gain ([A-Za-z ]+?) Equal to (\d+(?:\.\d+)?)% of Your ([A-Za-z ]+)$/i)) && ANAME(m[1]) && ANAME(m[3])) return { conv: [ANAME(m[1]), +m[2], ANAME(m[3])] };
+    return null;
+  }
+
+  /*
+   * Attribute totals for a build at level 80 with one weapon set active.
+   * Order: base 1000/0 -> gear -> runes, infusions, food -> unconditional trait bonuses ->
+   * conversions (traits and utility), which read the totals before trait bonuses and conversions.
+   */
+  function attributes(b, setNo = 1) {
+    const out = { total: {}, derived: {}, parts: [], possible: [], effects: [], notes: [], approx: [] };
+    const prof = profs().find(p => norm(p) === norm(b && b.profession)); if (!prof || !D.statv) return null;
+    const eq = b.equipment || {}, rar = norm(eq.rarity) === 'exotic' ? 'Exotic' : 'Ascended', adj = D.gear.adj[rar];
+    const T = Object.fromEntries(ATTRS.map(a => [a, ['Power', 'Precision', 'Toughness', 'Vitality'].includes(a) ? 1000 : 0]));
+    const pct = { bd: 0, cd: 0, crit: 0 }, part = (label, add) => { const o = {}; for (const [a, v] of Object.entries(add)) if (v) { T[a] += v; o[a] = (o[a] || 0) + v; } if (Object.keys(o).length) out.parts.push([label, o]); };
+    out.parts.push(['Level 80 base', { Power: 1000, Precision: 1000, Toughness: 1000, Vitality: 1000 }]);
+    // Gear
+    const g = {}, addStat = (stat, budget) => { const k = findStat(stat); const sv = k && D.statv[k]; if (!sv) return false;
+      sv.forEach(([a, m, tv]) => { g[a] = (g[a] || 0) + Math.round(budget * m + (budget && tv && trinket ? tv : 0)); }); return true; };
+    let trinket = false, missing = [];
+    for (const sl of ARMOR) { const v = eq.armor && eq.armor[sl]; if (!v || !addStat(v, adj[SLOTADJ[sl]])) missing.push(sl); }
+    trinket = rar === 'Ascended';
+    for (const sl of TRINK) { const v = eq.trinkets && eq.trinkets[sl]; if (!v || !addStat(v, adj[SLOTADJ[sl]])) missing.push(sl); }
+    trinket = false;
+    const set = ((b.weapons || {})['set' + setNo] || []).filter(Boolean), p = P(prof);
+    const wInfo = set.map(n => p.weapons.find(x => norm(x[0]) === norm(n))).filter(Boolean);
+    wInfo.forEach((w, i) => { const two = w[1] === 2, key = `Set ${setNo} ${i ? 'off' : 'main'}`, v = eq.weapons && eq.weapons[key];
+      if (!v || !addStat(v, adj[two ? 'Two-handed' : 'One-handed'])) missing.push(key + ' weapon'); });
+    if (wInfo.length === 1 && wInfo[0][1] !== 2) out.notes.push(`Set ${setNo} has no off-hand weapon, so its stats are missing from the total.`);
+    part(`Gear (${rar.toLowerCase()})`, g);
+    if (missing.length) out.notes.push('No stats set for: ' + missing.join(', ') + '.');
+    // Rune (6 pieces)
+    const rune = findUp('rune', eq.rune), effects = [];
+    const apply = (label, lines) => { const add = {}; lines.forEach(l => { const r = parseLine(l);
+      if (!r) { if (l) effects.push(`${label}: ${l}`); return; }
+      if (r.all) ATTRS.slice(0, 9).forEach(a => add[a] = (add[a] || 0) + r.all);
+      if (r.a) add[r.a] = (add[r.a] || 0) + r.v; if (r.bd) pct.bd += r.bd; if (r.cd) pct.cd += r.cd; if (r.crit) pct.crit += r.crit;
+      if (r.conv) conv.push([label, ...r.conv]); }); part(label, add); };
+    const conv = [];
+    if (rune) apply(rune.replace(/^Superior /, '') + ' (6)', D.up.rune[rune]);
+    // Sigils on the active set
+    splitList(eq['sigils_set' + setNo]).map(n => findUp('sigil', n)).filter(Boolean).forEach(sg => {
+      const r = parseLine(D.up.sigil[sg]); if (r && (r.bd || r.cd || r.crit)) { if (r.bd) pct.bd += r.bd; if (r.cd) pct.cd += r.cd; if (r.crit) pct.crit += r.crit; out.parts.push([sg.replace(/^Superior /, ''), r.bd ? { 'Boon duration': r.bd + '%' } : r.cd ? { 'Condition duration': r.cd + '%' } : { 'Critical chance': r.crit + '%' }]); }
+      else if (/charge of \+\d+/i.test(D.up.sigil[sg])) out.possible.push(`${sg.replace(/^Superior /, '')}: up to 25 stacks on kills (${D.up.sigil[sg].match(/\+\d+ [a-z ]+?(?= each)/i)?.[0] || 'stat'} each)`); });
+    // Infusions
+    let ar = 0; const infAdd = {};
+    parseInfusions(eq.infusions).forEach(x => { const k = findUp('infusion', x.name); if (!k) return; const [a, v, agony] = D.up.inf[k];
+      const n = x.given ? x.count : 18; if (!x.given) out.approx.push(`Infusions: no count given for ${k}, so 18 are assumed.`);
+      infAdd[a] = (infAdd[a] || 0) + v * n; ar += agony * n; });
+    part('Infusions', infAdd);
+    // Food and utility
+    const food = findUp('food', eq.food), util = findUp('utility', eq.utility);
+    if (food) apply(food, D.up.food[food].split('; '));
+    if (util) apply(util, D.up.util[util].split('; '));
+    // Conversions read gear, runes, sigils, infusions and food, not trait bonuses (as gw2skills.net does).
+    const before = { ...T };
+    // Traits: minors of each chosen spec plus the chosen majors
+    const tAdd = {}, chosen = (b.specializations || []).map(x => ({ x, s: specByName(prof, x && x.name) })).filter(r => r.s);
+    for (const { x, s } of chosen) {
+      const names = [...s.mi, ...(x.traits || []).map(t => { const m = s.ma.find(q => norm(q[0]) === norm(t)); return m && m[0]; }).filter(Boolean)];
+      for (const tn of names) for (const bo of (s.b || {})[tn] || []) {
+        const [a, v, cond, s0, alt] = bo, src = s0 || '';
+        if (cond) { out.possible.push(`${tn} (${s.n}): ${a === 'Crit' ? `+${v}% critical chance${src ? ' ' + src.toLowerCase() : ''}` : src ? `+${v}% of ${src} as ${a}` : `+${v} ${a}`}, situational`); continue; }
+        if (alt !== undefined) out.approx.push(`${tn}: the game data lists ${v}${src ? '%' : ''} and ${alt}${src ? '%' : ''} for different game modes without saying which is which; ${v}${src ? '%' : ''} is counted.`);
+        if (src && a !== 'Crit') conv.push([tn, a, v, src]); else if (a === 'Crit') pct.crit += v; else tAdd[a] = (tAdd[a] || 0) + v;
+      }
+    }
+    part('Traits (always on)', tAdd);
+    // Signet passives change attributes, but the API gives no amounts for them, so they are listed, not counted.
+    if (prof !== 'Revenant') [b.heal, ...(b.utilities || []), b.elite_skill].filter(Boolean).forEach(n => { const i = info(n);
+      if (i && /signet passive/i.test(i[0])) out.possible.push(`${n} passive: ${(i[0].match(/Signet Passive:\s*(.*?)(?:\.|\s+Signet Active|$)/i) || [])[1] || 'stat bonus'} (amount not in game data, not counted)`); });
+    const cAdd = {};
+    conv.forEach(([label, a, v, src]) => { cAdd[a] = (cAdd[a] || 0) + Math.round(before[src] * v / 100); });
+    if (conv.length) part('Conversions: ' + conv.map(c => `${c[0]} (${c[2]}% of ${c[3]} as ${c[1]})`).join('; '), cAdd);
+    out.total = T;
+    const [hp, weight] = PBASE[prof] || [5922, 'Medium'], dw = D.gear.def[rar][weight] || {};
+    const shield = wInfo.some(w => w[0] === 'Shield') ? D.gear.def[rar].Shield || 0 : 0;
+    const defense = ARMOR.reduce((a, sl) => a + (dw[sl] || 0), 0) + shield;
+    out.derived = {
+      Health: hp + 10 * T.Vitality, Armor: T.Toughness + defense,
+      'Critical chance': Math.min(100, 5 + (T.Precision - 1000) / 21 + pct.crit),
+      'Critical damage': 150 + T.Ferocity / 15,
+      'Condition duration': Math.min(100, T.Expertise / 15 + pct.cd),
+      'Boon duration': Math.min(100, T.Concentration / 15 + pct.bd),
+      'Agony resistance': ar,
+    };
+    out.meta = { rarity: rar, weight, baseHealth: hp, defense, shield, set: setNo };
+    out.possible.push('Fury: +25% critical chance (PvE value)', 'Might at 25 stacks: +750 Power and +750 Condition Damage (PvE value, 30 each per stack)');
+    out.effects = effects;
+    out.approx.push('Situational trait bonuses are sorted from the game\'s trait text, so a few may be misfiled.',
+      'Not counted: signet passives and other skill bonuses (the API has no amounts), and bonuses tied to a stance, attunement, or form.',
+      'Conversions (such as a sharpening stone or a "gain ferocity based on precision" trait) read gear, rune, infusion, and food stats only, matching gw2skills.net.');
+    return out;
   }
 
   function kit(prof, set) {
@@ -175,5 +327,5 @@
     return '[&' + (typeof btoa === 'function' ? btoa(bin) : Buffer.from(a).toString('base64')) + ']';
   }
 
-  root.Forge = { load, profs, P, overview, profText, validate, encode, kit, info, findStat, statsText, ARMOR, TRINK, elites, legendLabel, findLegend, norm, TIER };
+  root.Forge = { attributes, findUp, upList, upgradesText, parseInfusions, splitList, ATTRS, load, profs, P, overview, profText, validate, encode, kit, info, findStat, statsText, ARMOR, TRINK, elites, legendLabel, findLegend, norm, TIER };
 })(typeof window !== 'undefined' ? window : globalThis);

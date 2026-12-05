@@ -82,6 +82,15 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
 .grid3 label{font-size:13px;color:var(--mut);display:grid;gap:4px}.grid3 label.bad select{border-color:var(--bad)}
 .tag small{opacity:.75}
+.upg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.upg>div{display:grid;gap:4px;align-content:start}.upg label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+.upg label.bad select{border-color:var(--bad)}.pair{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
+.at{width:100%;border-collapse:collapse;font-size:15px}.at td,.at th{padding:6px 8px;border-top:1px solid var(--line);text-align:left}
+.at td.n,.at th.n{text-align:right;font-variant-numeric:tabular-nums}.at th{font-size:13px;color:var(--mut);font-weight:600;border-top:0}
+.at small{color:var(--mut);font-size:12px;display:block}
+.dv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
+.dv div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.dv b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.dv span{font-size:13px;color:var(--mut)}
 .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
 .notes ul{padding-left:20px;margin:6px 0}
 .refine{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:6px}
@@ -142,7 +151,7 @@ function blank(prof) {
     specializations: [sp(core[0]), sp(core[1]), sp(el)], heal: sk('H'), utilities: us, elite_skill: sk('E'),
     weapons: { set1: w2 ? [w2[0]] : [p.weapons[0][0]], set2: [] },
     pets: prof === 'Ranger' ? ['Jungle Stalker', 'Smokescale'] : [], legends: prof === 'Revenant' ? ['Shiro', 'Mallyx'] : [],
-    gear: { stats: '', rune: '', sigils: '', relic: '', food: '', utility: '', infusions: '' },
+    gear: { stats: '', rune: '', sigils: '', relic: '', food: '', utility: '', infusions: '' }, statSet: 1,
     summary: 'A blank starting point. Describe what you want above, or edit any slot by hand.', playstyle: [], why: [], tradeoffs: [], swaps: [], weapon_plan: [], weapon_alternatives: [] };
 }
 
@@ -208,7 +217,38 @@ function render(fresh) {
   const tally = {}; [...F.ARMOR.map(x => eq.armor?.[x]), ...F.TRINK.map(x => eq.trinkets?.[x]), ...wslots.map(x => eq.weapons?.[x[0]])].filter(Boolean).forEach(v => { const k = F.findStat(v) || v; tally[k] = (tally[k] || 0) + 1; });
   const tallyHtml = Object.entries(tally).sort((a, c) => c[1] - a[1]).map(([k, n]) => `<span class="tag" title="${esc((window.DATA.stats[k] || []).join(', '))}">${esc(k)} ×${n}${window.DATA.stats[k] ? ` <small>(${esc(window.DATA.stats[k].join(', '))})</small>` : ''}</span>`).join('');
   const fill = grp => `<label>Set every ${grp === 'armor' ? 'armor piece' : 'trinket'} to<select data-fill="${grp}"><option value="">Choose…</option>${SN.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>`;
-  const up = [['rune', 'Rune'], ['sigils_set1', 'Sigils, set 1'], ...(noSwap ? [] : [['sigils_set2', 'Sigils, set 2']]), ['relic', 'Relic'], ['infusions', 'Infusions'], ['food', 'Food'], ['utility', 'Utility consumable']];
+  const U = window.DATA.up || {};
+  const usel = (kind, key, cur, lab, extra = '') => { const names = Object.keys(F.upList(kind)), k = F.findUp(kind, cur), bad = cur && !k;
+    return `<label${bad ? ' class="bad"' : ''}>${lab}<select ${extra || `data-up="${key}"`}><option value="">None</option>${opt(bad ? [cur, ...names] : names, k || cur)}</select></label>`; };
+  const udesc = (kind, cur) => { const k = F.findUp(kind, cur), L = F.upList(kind); if (!cur) return ''; if (!k) return `<small class="ud" style="color:var(--bad)">Not in game data. Pick one from the list.</small>`;
+    const v = L[k]; return `<small class="ud">${esc(Array.isArray(v) ? (kind === 'rune' ? v.map((x, i) => `(${i + 1}) ${x}`).join(' · ') : `+${v[1]} ${v[0]}${v[2] ? `, +${v[2]} Agony Resistance` : ''}`) : v)}</small>`; };
+  const sigBlock = (k, i) => { const l = F.splitList(eq[k]); return `<div>${[0, 1].map(j => usel('sigil', '', l[j] || '', `Set ${i} sigil ${j + 1}`, `data-sig="${k}.${j}"`) + udesc('sigil', l[j] || '')).join('')}</div>`; };
+  const inf = F.parseInfusions(eq.infusions); while (inf.length < 2) inf.push({ name: '', count: 0, given: true });
+  const infBlock = `<div>${inf.slice(0, 2).map((x, j) => `<div class="pair">${usel('infusion', '', x.name, j ? 'Second infusion type' : 'Infusions', `data-inf="${j}.name"`)}<label>Count<input type="number" min="0" max="18" inputmode="numeric" data-inf="${j}.count" value="${x.name ? (x.given ? x.count : 18) : ''}"></label></div>${udesc('infusion', x.name)}`).join('')}</div>`;
+  const upHtml = U.rune ? `<div class="upg">
+      <div>${usel('rune', 'rune', eq.rune, 'Rune (all 6 armor pieces)')}${udesc('rune', eq.rune)}</div>
+      ${sigBlock('sigils_set1', 1)}${noSwap ? '' : sigBlock('sigils_set2', 2)}
+      <div>${usel('relic', 'relic', eq.relic, 'Relic')}${udesc('relic', eq.relic)}</div>
+      ${infBlock}
+      <div>${usel('food', 'food', eq.food, 'Food')}${udesc('food', eq.food)}</div>
+      <div>${usel('utility', 'utility', eq.utility, 'Utility consumable')}${udesc('utility', eq.utility)}</div></div>` : '';
+  const setNo = !noSwap && (b.weapons?.set2 || []).filter(Boolean).length && b.statSet === 2 ? 2 : 1;
+  const A = F.attributes(b, setNo);
+  const fmt = (k, v) => /chance|damage$|duration/i.test(k) && k !== 'Condition Damage' ? (Math.round(v * 10) / 10) + '%' : Math.round(v).toLocaleString();
+  const attrHtml = !A ? '' : `<div class="sec"><h3>Attributes</h3>
+    <p class="foot" style="margin:0 0 10px">Level 80, ${esc(A.meta.rarity.toLowerCase())} gear, ${esc(A.meta.weight.toLowerCase())} armor, weapon set ${A.meta.set} active, out of combat with no boons. Hover a number to see where it comes from.</p>
+    <div class="row" style="margin-bottom:12px"><label class="lbl" style="display:flex;gap:8px;align-items:center;margin:0">Gear rarity<select data-eqt="rarity" style="width:auto">${opt(['Ascended', 'Exotic'], A.meta.rarity)}</select></label>
+      ${!noSwap && (b.weapons?.set2 || []).filter(Boolean).length ? `<label class="lbl" style="display:flex;gap:8px;align-items:center;margin:0">Totals for<select data-statset="1" style="width:auto">${opt(['Weapon set 1', 'Weapon set 2'], 'Weapon set ' + setNo)}</select></label>` : ''}</div>
+    <div class="stats"><div><table class="at"><thead><tr><th>Attribute</th><th class="n">Total</th></tr></thead><tbody>
+      ${F.ATTRS.map(a => { const src = A.parts.filter(p => p[1][a]).map(p => `${p[0]} ${p[1][a] > 0 ? '+' : ''}${p[1][a]}`).join('\n');
+        return `<tr><td>${esc(a)}</td><td class="n" title="${esc(src)}">${A.total[a].toLocaleString()}</td></tr>`; }).join('')}</tbody></table></div>
+      <div><div class="dv">${Object.entries(A.derived).map(([k, v]) => `<div><b>${esc(fmt(k, v))}</b><span>${esc(k)}${k === 'Health' ? ` (base ${A.meta.baseHealth.toLocaleString()} + 10 per Vitality)` : k === 'Armor' ? ` (Toughness + ${A.meta.defense} defense)` : ''}</span></div>`).join('')}</div>
+      <details style="margin-top:12px"><summary>Where the numbers come from</summary><ul class="foot">${A.parts.map(p => `<li><b>${esc(p[0])}</b>: ${esc(Object.entries(p[1]).map(([k, v]) => `${k} ${typeof v === 'number' && v > 0 ? '+' : ''}${v}`).join(', '))}</li>`).join('')}</ul></details></div></div>
+    <div class="notes" style="margin-top:14px">
+      <div><h3>Possible bonuses, not in the total</h3><ul>${A.possible.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      ${A.effects.length ? `<div><h3>Other upgrade effects</h3><ul>${A.effects.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+      <div><h3>How exact this is</h3><ul>${[...A.notes, ...A.approx, 'Gear values use the game\'s own formula, checked against real level 80 items. Base health and armor weight per profession come from the wiki because the API does not list them.'].map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    </div></div>`;
   const list = a => (Array.isArray(a) && a.length) ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="empty">Nothing yet.</p>';
   const el = r.out.specs.find(s => s.elite);
   $('#sheet').className = 'sheet' + (fresh ? ' fresh' : '');
@@ -237,8 +277,9 @@ function render(fresh) {
       <div><p class="lbl"><b>Weapon stats</b></p><div class="grid3">${wslots.length ? wslots.map(([k, lab]) => ssel('weapons', k, lab)).join('') : '<p class="empty">Pick weapons first.</p>'}</div></div>
     </div>
     <p class="lbl" style="margin-top:16px"><b>Upgrades and consumables</b></p>
-    <div class="grid2">${up.map(([k, l]) => `<label>${l}<input data-eqt="${k}" value="${esc(eq[k] || '')}"></label>`).join('')}</div>
-    <p class="foot">Stat combinations are checked against game data. Runes, sigils, relics, food, and infusions are Claude's picks and are not checked.</p></div>
+    ${upHtml}
+    <p class="foot">Stat combinations, runes, sigils, relics, food, utility consumables, and infusions are all checked against game data.</p></div>
+  ${attrHtml}
   <div class="sec notes">
     <div><h3>How to play it</h3>${list(b.playstyle)}</div>
     <div><h3>Why these picks</h3>${list(b.why)}</div>
@@ -266,7 +307,14 @@ function asText(code) {
     ...(b.weapon_alternatives || []).map(a => `Alt loadout ${(a.set || []).join(' + ')}: ${a.when || ''}`), `Weapons: ${(b.weapons.set1 || []).filter(Boolean).join(' + ')}${b.weapons.set2?.filter(Boolean).length ? ' / ' + b.weapons.set2.filter(Boolean).join(' + ') : ''}`,
     ...(() => { const e = ensureEq(b); const line = (lab, o) => `${lab}: ` + Object.entries(o || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
       return [line('Armor', e.armor), line('Trinkets', e.trinkets), line('Weapon stats', e.weapons), ...['rune', 'sigils_set1', 'sigils_set2', 'relic', 'infusions', 'food', 'utility'].filter(k => e[k]).map(k => `${k.replace('_', ' ')}: ${e[k]}`)]; })(),
-    ...(b.utility_swaps || []).map(w => `Swap ${w.out} for ${w.in}: ${w.when || ''}`), code ? `Chat code: ${code}` : ''].filter(x => x !== '').join('\n');
+    ...(b.utility_swaps || []).map(w => `Swap ${w.out} for ${w.in}: ${w.when || ''}`), attrLine(b), code ? `Chat code: ${code}` : ''].filter(x => x !== '').join('\n');
+}
+
+function attrLine(b, set = 1) {
+  const A = F.attributes(b, set); if (!A) return '';
+  const r = v => Math.round(v * 10) / 10;
+  return `Attributes (weapon set ${set}, ${A.meta.rarity.toLowerCase()}): ` + F.ATTRS.map(a => `${a} ${A.total[a]}`).join(', ') +
+    `; Health ${A.derived.Health}, Armor ${A.derived.Armor}, Crit chance ${r(A.derived['Critical chance'])}%, Crit damage ${r(A.derived['Critical damage'])}%, Condition duration ${r(A.derived['Condition duration'])}%, Boon duration ${r(A.derived['Boon duration'])}%`;
 }
 
 async function copy(t, msg) { try { await navigator.clipboard.writeText(t); status(msg); } catch { status('Copy was blocked. Select the text and copy it by hand.'); } }
@@ -293,7 +341,13 @@ $('#sheet').addEventListener('change', e => {
   else if (d.weap) { const [set, i] = d.weap.split('.'); b.weapons[set] = b.weapons[set] || []; b.weapons[set][+i] = v; b.weapons[set] = b.weapons[set].map(x => x || ''); while (b.weapons[set].length && !b.weapons[set].at(-1)) b.weapons[set].pop(); }
   else if (d.eq) { const [g, sl] = d.eq.split('|'); ensureEq(b)[g][sl] = v; }
   else if (d.fill) { if (!v) return; const e = ensureEq(b); (d.fill === 'armor' ? F.ARMOR : F.TRINK).forEach(x => e[d.fill][x] = v); }
-  else if (d.eqt) { ensureEq(b)[d.eqt] = v; return; }
+  else if (d.eqt) { ensureEq(b)[d.eqt] = v; }
+  else if (d.up) { ensureEq(b)[d.up] = v; }
+  else if (d.sig) { const [k, j] = d.sig.split('.'), e = ensureEq(b), l = F.splitList(e[k]); l[+j] = v; e[k] = [l[0], l[1]].filter(Boolean).join(' + '); }
+  else if (d.inf) { const [j, f] = d.inf.split('.'), e = ensureEq(b), l = F.parseInfusions(e.infusions).map(x => ({ name: x.name, count: x.given ? x.count : 18 }));
+    while (l.length < 2) l.push({ name: '', count: 0 }); if (f === 'name') { l[+j].name = v; if (v && !l[+j].count) l[+j].count = j === '0' ? 18 : 0; } else l[+j].count = Math.max(0, Math.min(18, parseInt(v, 10) || 0));
+    e.infusions = l.filter(x => x.name).map(x => `${x.count}x ${x.name}`).join(', '); }
+  else if (d.statset) { b.statSet = v.endsWith('2') ? 2 : 1; }
   render();
 });
 function confirmSwitch() { return true; }
@@ -321,16 +375,20 @@ const SCHEMA = `{"title":"short name","profession":"Guardian","elite":"Firebrand
 "legend_plan":["Revenant only: job of legend 1","job of legend 2"],
 "utility_swaps":[{"out":"slotted skill","in":"replacement skill","when":"situation"}],
 "equipment":{"armor":{"Helm":"stat combo","Shoulders":"…","Coat":"…","Gloves":"…","Leggings":"…","Boots":"…"},"trinkets":{"Back":"…","Accessory 1":"…","Accessory 2":"…","Amulet":"…","Ring 1":"…","Ring 2":"…"},"weapons":{"Set 1 main":"…","Set 1 off":"…","Set 2 main":"…","Set 2 off":"…"},
- "rune":"Superior Rune of …","sigils_set1":"Superior Sigil of … + Superior Sigil of …","sigils_set2":"…","relic":"Relic of …","infusions":"…","food":"…","utility":"…","attribute_goals":"targets such as crit chance with fury, boon duration, toughness","rationale":"why this stat mix and these upgrades"},
+ "rarity":"Ascended or Exotic","rune":"Superior Rune of …","sigils_set1":"Superior Sigil of … + Superior Sigil of …","sigils_set2":"…","relic":"Relic of …","infusions":"18x Mighty WvW Infusion (or e.g. 12x … , 6x …)","food":"exact food name","utility":"exact utility name","attribute_goals":"targets such as crit chance with fury, boon duration, toughness","rationale":"why this stat mix and these upgrades"},
 "summary":"2 to 3 sentences on what the build does","playstyle":["how to play, opener, key rotation or priorities"],"why":["why each key choice fits the request"],"tradeoffs":["honest weaknesses"],"swaps":["situational trait or skill swaps"]}`;
 
 const tools = [
   { name: 'get_profession_data', description: 'Returns the official, current game data for one profession: every specialization with minor and major traits by tier (with short effects), every heal, utility and elite skill with its specialization requirement, weapons and pets or legends. Call this before choosing anything.',
     inputSchema: { type: 'object', properties: { profession: { type: 'string', enum: [] } }, required: ['profession'] },
     execute: ({ profession }) => F.profText(profession) },
-  { name: 'check_build', description: 'Checks a complete build object (the final JSON schema) against game data. Returns OK with the chat code, or a list of errors to fix. Call it before answering and fix every error.',
+  { name: 'get_upgrade_options', description: 'Returns every rune (with its 6 bonuses), sigil, relic, level 80 food, utility consumable or stat infusion that exists in game data, with its effect. Only these names pass check_build.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['rune', 'sigil', 'relic', 'food', 'utility', 'infusion'] } }, required: ['kind'] },
+    execute: ({ kind }) => F.upgradesText(kind) },
+  { name: 'check_build', description: 'Checks a complete build object (the final JSON schema) against game data, including runes, sigils, relic, food, utility and infusions. Returns OK with the chat code and the attribute totals, or a list of errors to fix. Call it before answering and fix every error.',
     inputSchema: { type: 'object', properties: { build: { type: 'object' } }, required: ['build'] },
-    execute: ({ build: b }) => { const r = F.validate(b); return r.errors.length ? 'ERRORS:\n' + r.errors.join('\n') : 'OK ' + F.encode(r.out) + (r.warnings.length ? '\nNotes: ' + r.warnings.join('; ') : ''); } }
+    execute: ({ build: b }) => { const r = F.validate(b); if (r.errors.length) return 'ERRORS:\n' + r.errors.join('\n');
+      const A = F.attributes(b, 1); return 'OK ' + F.encode(r.out) + (r.warnings.length ? '\nNotes: ' + r.warnings.join('; ') : '') + '\n' + attrLine(b) + (A && A.possible.length ? '\nNot counted (situational): ' + A.possible.join('; ') : ''); } }
 ];
 
 function prompt(text, refine) {
@@ -347,7 +405,7 @@ Steps:
 2. Call get_profession_data for your profession (you may compare up to two).
 3. Assemble the build using exact names from the data. Trait picks go Adept, Master, Grandmaster. The elite specialization goes in slot 3.
    Utilities: give each slot a clear job for this character (stun break, stability, cleanse, mobility, burst setup, boon output, defense) and fill "skill_plan" (or "legend_plan" for Revenant). Offer 1 to 3 "utility_swaps" for other situations.
-   Equipment: set all 6 armor pieces, 6 trinkets (back, 2 accessories, amulet, 2 rings) and each weapon's stats. Use ONLY these stat combinations: ${F.statsText()}. Mixing combos is fine when it reaches a target (crit chance, boon or condition duration, toughness for tanking); explain the targets in "attribute_goals". Then choose rune, sigils per weapon set, relic, infusions, food and utility consumable that fit the role.
+   Equipment: set all 6 armor pieces, 6 trinkets (back, 2 accessories, amulet, 2 rings) and each weapon's stats. Use ONLY these stat combinations: ${F.statsText()}. Mixing combos is fine when it reaches a target (crit chance, boon or condition duration, toughness for tanking); explain the targets in "attribute_goals". Then choose rune, sigils per weapon set, relic, infusions, food and utility consumable that fit the role: call get_upgrade_options for each kind you pick and use the exact names it returns (infusions as "18x <name>"). Gear is ascended unless the player asks otherwise. check_build reports the attribute totals; use them to confirm the build hits its targets (for example crit chance near 100% with fury for power DPS, 100% boon duration for boon support) and adjust stats if it misses.
    Weapons matter as much as traits. Read the WEAPON SKILLS list and choose each weapon set for a clear job that serves the requested character (sustained damage, burst, defense and blocks, mobility and escapes, cleanses, crowd control, boon or heal output, range). Match weapons to the build's damage type and traits (weapon traits, recharge traits, condi vs power). Give each set a "purpose" and 2 to 4 "key_skills", and offer 1 to 3 "weapon_alternatives" for other situations. Elementalist and Engineer have no weapon swap: leave set2 empty and give only one weapon_plan entry.
 4. Call check_build with the full build and fix every error until it returns OK.
 5. Reply with ONLY the final JSON object, no prose, no code fences, in this shape:
@@ -361,7 +419,7 @@ async function forge(text, refine = false) {
   if (!sample) return status('Generating needs this page open inside Claude. You can still edit builds by hand.');
   ctl = new AbortController(); busy(true); lastReq = text;
   const t0 = Date.now(); let calls = 0;
-  const tl = tools.map(t => ({ ...t, execute: async inp => { calls++; status(t.name === 'check_build' ? `Checking the build against game data (pass ${calls})…` : `Reading ${inp.profession} data…`); try { return await t.execute(inp); } catch (e) { throw new Error(e.message); } } }));
+  const tl = tools.map(t => ({ ...t, execute: async inp => { calls++; status(t.name === 'check_build' ? `Checking the build against game data (pass ${calls})…` : t.name === 'get_upgrade_options' ? `Reading the ${inp.kind} list…` : `Reading ${inp.profession} data…`); try { return await t.execute(inp); } catch (e) { throw new Error(e.message); } } }));
   tl[0].inputSchema.properties.profession.enum = F.profs();
   try {
     status(refine ? 'Reworking the build…' : 'Thinking about your request…');
