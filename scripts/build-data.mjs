@@ -12,7 +12,8 @@
  */
 
 const API = 'https://api.guildwars2.com/v2/';
-const MAX_TEXT = 110; // descriptions are cut to this many characters, ending in "…"
+// Descriptions are cut at a word boundary to keep data.json small (the model reads it).
+const MAX = { trait: 109, weapon: 95, skill: 110 };
 
 // API attribute keys -> names players know
 const ATTR = {
@@ -37,12 +38,11 @@ export async function buildData(get = path => fetch(API + path).then(r => {
     return out;
   }
   const byId = list => new Map(list.map(x => [x.id, x]));
-  const text = s => {
-    s = String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-    if (s.length <= MAX_TEXT) return s;
-    const cut = s.slice(0, MAX_TEXT - 1);
-    const sp = cut.lastIndexOf(' ');
-    return (sp > 0 ? cut.slice(0, sp) : cut).replace(/[\s,;:]+$/, '') + '…';
+  // Strip the API's markup (<c=@reminder>…</c>, <br>), then shorten to max characters.
+  const text = (s, max) => {
+    s = String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (s.length <= max) return s;
+    return s.slice(0, max).replace(/\s\S*$/, '').replace(/[,;:]+$/, '').trimEnd() + '…';
   };
   const recharge = sk => (sk?.facts || []).find(f => f.type === 'Recharge')?.value || 0;
 
@@ -71,7 +71,7 @@ export async function buildData(get = path => fetch(API + path).then(r => {
   const skills = byId(await many('skills', skillIds));
 
   const skillInfo = {};
-  const addInfo = sk => { if (sk && !(sk.name in skillInfo)) skillInfo[sk.name] = [text(sk.description), recharge(sk)]; };
+  const addInfo = sk => { if (sk && !(sk.name in skillInfo)) skillInfo[sk.name] = [text(sk.description, MAX.skill), recharge(sk)]; };
 
   const prof = {};
   for (const p of profs) {
@@ -82,7 +82,7 @@ export async function buildData(get = path => fetch(API + path).then(r => {
       n: s.name,
       e: s.elite ? 1 : 0,
       mi: s.minor_traits.map(id => traits.get(id)?.name || ''),
-      ma: s.major_traits.map(id => { const t = traits.get(id); return [t?.name || '', text(t?.description)]; }),
+      ma: s.major_traits.map(id => { const t = traits.get(id); return [t?.name || '', text(t?.description, MAX.trait)]; }),
     }));
 
     // Heal, utility and elite skills, keyed by palette id (what chat codes use).
@@ -93,6 +93,17 @@ export async function buildData(get = path => fetch(API + path).then(r => {
       const sk = skills.get(s.id); if (!sk) continue;
       pSkills.push([palette.get(s.id), sk.name, SLOT[s.type], specName(sk.specialization), (sk.categories || [])[0] || '']);
       addInfo(sk);
+    }
+    // Revenant legend skills are not all listed under the profession's skills; add any with a palette id.
+    if (p.name === 'Revenant') {
+      for (const l of legends) {
+        for (const [id, slot] of [[l.heal, 'H'], [l.elite, 'E'], ...(l.utilities || []).map(u => [u, 'U'])]) {
+          const sk = skills.get(id);
+          if (!sk || !palette.has(id) || pSkills.some(x => x[0] === palette.get(id))) continue;
+          pSkills.push([palette.get(id), sk.name, slot, specName(sk.specialization), (sk.categories || [])[0] || '']);
+          addInfo(sk);
+        }
+      }
     }
     pSkills.sort((a, b) => a[0] - b[0]);
 
@@ -105,7 +116,7 @@ export async function buildData(get = path => fetch(API + path).then(r => {
       weapons.push([name, hand, specName(w.specialization)]);
       wskills[name] = w.skills.map(s => {
         const sk = skills.get(s.id);
-        return [s.slot.replace('Weapon_', ''), sk?.name || '', text(sk?.description), s.attunement || s.offhand || '', recharge(sk)];
+        return [s.slot.replace('Weapon_', ''), sk?.name || '', text(sk?.description, MAX.weapon), s.attunement || s.offhand || '', recharge(sk)];
       }).sort((a, b) => a[0] - b[0]);
     }
 
