@@ -43,7 +43,7 @@ Claude artifact pages cannot fetch outside hosts, so game data is baked into `da
 node scripts/build-data.mjs
 ```
 
-It takes a few seconds and prints the API build number and counts when it finishes. Pass a path to write somewhere else, for example `node scripts/build-data.mjs /tmp/data.json`, if you want to compare before replacing the real file.
+It takes two to four minutes (most of it is reading every item in the game, about 370 pages, to find runes, sigils, relics, food, utility consumables, infusions, and gear stat budgets) and prints the API build number and counts when it finishes. Pass a path to write somewhere else, for example `node scripts/build-data.mjs /tmp/data.json`, if you want to compare before replacing the real file.
 
 ### If Node can't reach the API
 
@@ -73,7 +73,8 @@ All of it comes from the official API at `https://api.guildwars2.com/v2`:
 - `/v2/skills` (skill names, types, descriptions, and recharge times)
 - `/v2/legends` (Revenant legends)
 - `/v2/pets` (Ranger pets)
-- `/v2/itemstats` (stat combinations used for equipment)
+- `/v2/itemstats` (stat combinations used for equipment, with the multipliers that turn them into attribute values)
+- `/v2/items?page=N` (every item, read once: Superior runes with their six bonuses, Superior sigils, relics, level 80 food and utility consumables with combat effects, stat infusions, and the attribute budget and armor defense of each level 80 gear slot)
 
 The script makes a few choices worth knowing if you edit it:
 
@@ -81,6 +82,10 @@ The script makes a few choices worth knowing if you edit it:
 - Heal, utility, and elite skills are keyed by palette id, because chat codes use palette ids. Skills with no palette id can't go in a chat code, so they are left out.
 - Underwater-only weapons are left out. Spear is kept because it is a land weapon too.
 - Equipment stats are one entry per stat name with three or more attributes, listed major attribute first. Combined names such as "Dire and Rabid" are skipped.
+- A gear slot's attribute value is `round(budget * multiplier + bonus)`. `budget` is the item's `attribute_adjustment` for that slot and rarity; `bonus` is the itemstat `value`, which only ascended trinkets and backs use. This formula was checked against the real stats of every sampled level 80 item.
+- Food and utility items keep only lines that matter in a fight (experience, karma, gold, and magic find lines are dropped). Feasts are skipped because the API has no effect text for them; use the single serving instead. Slaying potions are skipped.
+- Infusions are limited to stat infusions: `+N Agony` infusions, WvW infusions, and the plain stat infusions. Cosmetic infusions give the same +5 as a WvW infusion of that stat.
+- Trait stat bonuses come from each trait's API facts (`AttributeAdjust`, `BuffConversion`, and "Critical Chance Increase"). The API does not say which bonuses are always on, so a bonus is treated as always on only when the sentence that describes it has no situational wording ("while", "when", "wielding", "attuned", and so on). The rest show as possible bonuses. When the API lists two values for the same bonus (one per game mode), the first is kept and the other is stored so the page can say so.
 
 ### The data.json shape
 
@@ -107,8 +112,24 @@ The script makes a few choices worth knowing if you edit it:
                 "sk": { "h": "heal", "u": ["u1", "u2", "u3"], "e": "elite" } }],
   "pets": [[id, "name"]],
   "skillInfo": { "skill name": ["short description", rechargeSeconds] },
-  "stats": { "Berserker's": ["Power", "Precision", "Ferocity"] }
+  "stats": { "Berserker's": ["Power", "Precision", "Ferocity"] },
+  "statv": { "Berserker's": [["Power", 0.35, 32], ["Precision", 0.25, 18], ["Ferocity", 0.25, 18]] },  // attribute, multiplier, ascended trinket bonus
+  "gear": {
+    "adj": { "Ascended": { "Helm": 179.256, "Coat": 403.326, "Amulet": 358.512, "Two-handed": 717.024, ... }, "Exotic": { ... } },
+    "def": { "Ascended": { "Heavy": { "Helm": 127, ... }, "Medium": { ... }, "Light": { ... }, "Shield": 64 }, "Exotic": { ... } },
+    "two": ["Greatsword", "Hammer", "Longbow", "Rifle", "Shortbow", "Staff", "Spear"]
+  },
+  "up": {
+    "rune": { "Superior Rune of the Scholar": ["+25 Power", "+35 Ferocity", ...six bonuses] },
+    "sigil": { "Superior Sigil of Accuracy": "+7% Critical Chance" },
+    "relic": { "Relic of Fireworks": "effect text" },
+    "food": { "Bowl of Sweet and Spicy Butternut Squash Soup": "+100 Power; +70 Ferocity" },
+    "util": { "Superior Sharpening Stone": "Gain Power Equal to 3% of Your Precision; ..." },
+    "inf": { "Mighty WvW Infusion": ["Power", 5, 0] }   // attribute, amount, agony resistance
+  }
 }
+
+Each specialization also has `"b": { "trait name": [[attribute, value, situational 0/1, source attribute or 0, other-mode value]] }` for traits with stat bonuses. `attribute` can be `"Crit"` (critical chance in percentage points). A source attribute means a conversion: value is a percent of that attribute.
 ```
 
 ### Refresh checklist
@@ -124,7 +145,23 @@ If the game adds something the script doesn't understand (a new profession mecha
 ### Known data limits
 
 - Revenant legend skill palette ids are not exposed by the API, so Revenant chat codes set the legends but not individual utility skill slots.
-- Rune, sigil, relic, food, and utility consumable names are suggested by the model and are not validated, because the API offers no clean way to list them. Treat them as suggestions.
+- Signet passives (for example Signet of Fire's precision) change attributes, but the API gives no amounts for them, so the attribute panel lists them as not counted.
+- Bonuses tied to an attunement, stance, or form are shown as possible bonuses, not counted.
+- Some traits have a different value per game mode and the API does not label which is which. The page counts the first value and says so (for example Power of the Virtuous lists 13% and 7%; 7% is the PvE value).
+
+## How attribute totals are computed
+
+`Forge.attributes(build, set)` in `core.js` returns totals for one weapon set:
+
+1. Level 80 base: 1000 Power, Precision, Toughness, and Vitality.
+2. Gear: each slot's stat combination at the chosen rarity (ascended by default), using the formula above.
+3. Rune (six pieces), sigil stat bonuses on the active set, infusions, food, and utility.
+4. Always-on trait bonuses from the three chosen specializations (minor traits plus the chosen majors).
+5. Conversions (traits like "gain ferocity based on precision" and utilities like sharpening stones). They read gear, rune, infusion, and food stats, not trait bonuses, which is how gw2skills.net does it.
+
+Derived values: health is the profession's base (1,645, 5,922, or 9,212) plus 10 per Vitality; armor is Toughness plus armor and shield defense; critical chance is 5% + (Precision - 1000) / 21 plus flat bonuses; critical damage is 150% + Ferocity / 15; condition and boon duration are Expertise or Concentration / 15 plus flat bonuses, capped at 100%.
+
+Checked against gw2skills.net on 2026-12-05 with two builds (a power Weaver in full ascended Berserker's and a heal Firebrand in full ascended Harrier's). Every value matched once these known differences were accounted for: gw2skills counts Signet of Fire's +180 Precision and the fire-attunement Power bonuses, which Build Forge lists but does not count, and gw2skills uses the PvE 7% for Power of the Virtuous where Build Forge counts the API's first value, 13%.
 
 ## Contributing
 
@@ -134,7 +171,7 @@ If the game adds something the script doesn't understand (a new profession mecha
 4. Keep `core.js` free of page code so it stays testable on its own.
 5. Open a pull request against `main` describing what changed and why. For data refreshes, name the game patch.
 
-Good first contributions: rune and sigil name validation, Revenant legend skill ids, and a standalone backend for generation outside claude.ai.
+Good first contributions: signet passive amounts, game-mode labels for split trait values, Revenant legend skill ids, and a standalone backend for generation outside claude.ai.
 
 Report wrong builds or bad data as an issue. Include the request you typed, the chat code, and what was wrong.
 
