@@ -40,7 +40,7 @@ export async function buildData(get = path => fetch(API + path).then(r => {
   const byId = list => new Map(list.map(x => [x.id, x]));
   // Strip the API's markup (<c=@reminder>…</c>, <br>), then shorten to max characters.
   const text = (s, max) => {
-    s = String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    s = String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\.(?=[A-Z])/g, '. ').replace(/\s+/g, ' ').trim();
     if (s.length <= max) return s;
     return s.slice(0, max).replace(/\s\S*$/, '').replace(/[,;:]+$/, '').trimEnd() + '…';
   };
