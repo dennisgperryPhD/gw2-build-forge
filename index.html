@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build Forge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a seasoned guild quartermaster: direct, practical, no fluff.
+   IDEA: a requisition order you write in plain words that comes back as a filled-in field kit sheet.
+   PICTURE: the working build sheet itself: spec rows with every trait shown, the skill bar, and the chat code.
+   COLOUR and TYPE: deep jade band, celadon paper, vermilion for chosen things; Cinzel titles, Source Sans 3 text.
+   LAYOUT: jade order band on top, the sheet right under it, reasoning and saved builds after. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef3ef,#0b1513);--ink:light-dark(#10241f,#e4eee9);--mut:light-dark(#4f6660,#93aba4);
+--card:light-dark(#ffffff,#122320);--line:light-dark(#cfdcd6,#24403a);
+--jade:light-dark(#0f5547,#0e3d34);--jade2:light-dark(#e2eee9,#173430);--onj:#eef6f2;
+--acc:#d9432b;--acc2:light-dark(#fde7e2,#3a1a14);--ok:light-dark(#1d7a4c,#5fd39a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:26px}h3{font-size:17px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--jade);color:var(--onj)}
+.top p.lede{max-width:62ch;margin:8px 0 18px;opacity:.9}
+textarea,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+textarea{min-height:96px;resize:vertical}
+.top textarea{border:0;min-height:110px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:600 16px "Source Sans 3",sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.55;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:12px 0}
+.opts label{font-size:14px;display:grid;gap:4px}
+.ex{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.ex button{min-height:36px;font-size:14px;font-weight:400;background:transparent;color:var(--onj);border-color:rgba(255,255,255,.35)}
+.status{min-height:24px;font-size:15px;margin-top:10px;white-space:pre-wrap}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.5vw,28px);margin-top:-8px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:20px;align-items:start}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--jade2)}
+.code{display:flex;gap:8px}.code input{font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.lbl{font-size:13px;color:var(--mut);margin:0 0 4px}
+.spec{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.spec .mi{font-size:13px;color:var(--mut);margin-top:6px}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tier{display:grid;gap:6px;align-content:start}
+.tier .lbl{margin:0}
+.tr{text-align:left;font-weight:400;font-size:14px;line-height:1.3;padding:8px 10px;min-height:44px;background:transparent}
+.tr small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.tr.on{background:var(--acc2);border-color:var(--acc);font-weight:700}
+.tr.on small{font-weight:400}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}
+.bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.bar label,.grid2 label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+.sec{padding:18px 0;border-top:1px solid var(--line)}
+.sec>h3{margin-bottom:10px}
+.msgs{margin:12px 0 0;padding:0;list-style:none;font-size:15px}
+.msgs li{padding:6px 10px;border-radius:6px;margin-top:4px}
+.msgs .e{background:var(--acc2);color:var(--bad)}.msgs .w{background:var(--jade2)}
+.okline{color:var(--ok);font-size:15px;margin-top:10px}
+.wset{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:18px;padding:14px 0;border-top:1px dashed var(--line)}
+.wset:first-of-type{border-top:0}
+.wsel{display:grid;gap:10px;align-content:start}
+.kit{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:6px;margin:0;padding:0;list-style:none}
+.kit li{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:14px;line-height:1.3}
+.kit li b{display:block}.kit li small{color:var(--mut);font-size:13px}
+.kit li.key{border-color:var(--acc);background:var(--acc2)}
+.kit .n{display:inline-block;min-width:1.4em;font-weight:700;color:var(--acc)}
+.purpose{margin:0 0 10px}
+.att{font-size:13px;color:var(--mut);margin:10px 0 4px}
+.alts{list-style:none;padding:0;margin:0}.alts li{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+@media(max-width:820px){.wset{grid-template-columns:1fr}}
+.ucards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.uc{display:grid;gap:4px;align-content:start}.uc label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+.ud,.uj{display:block;font-size:13px;line-height:1.35}.ud{color:var(--mut)}.uj{background:var(--acc2);border-radius:6px;padding:4px 8px}
+.eqg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.grid3 label{font-size:13px;color:var(--mut);display:grid;gap:4px}.grid3 label.bad select{border-color:var(--bad)}
+.tag small{opacity:.75}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.notes ul{padding-left:20px;margin:6px 0}
+.refine{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:6px}
+.saved{list-style:none;padding:0;margin:0}
+.saved li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.empty{color:var(--mut)}
+.foot{font-size:14px;color:var(--mut)}
+@media(max-width:820px){.head{grid-template-columns:1fr}.spec{grid-template-columns:1fr}.bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.tiers{grid-template-columns:1fr}.refine{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:no-preference){.sheet.fresh{animation:rise .5s ease-out}@keyframes rise{from{opacity:.3;transform:translateY(10px)}}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Build Forge</h1>
+  <p class="lede">Describe the character you want to play in plain words. Claude picks the profession, specializations, traits, skills, and gear, checks every choice against the official Guild Wars 2 game data, and hands you a chat code you can paste straight into the game.</p>
+  <textarea id="req" placeholder="Example: A tanky WvW roamer that can win 1v1s and escape zergs. I hate high APM rotations."></textarea>
+  <div class="ex" id="examples"></div>
+  <div class="opts">
+    <label>Game mode<select id="mode"><option>Any</option><option>Open world</option><option>Fractals</option><option>Raids and strikes</option><option>WvW zerg</option><option>WvW roaming</option><option>PvP</option></select></label>
+    <label>Profession<select id="lock"><option>Any</option></select></label>
+    <label>Rotation difficulty<select id="diff"><option>Any</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
+    <label>Thinking<select id="tier"><option value="complex">Best (slower)</option><option value="default">Balanced</option><option value="quick">Fast</option></select></label>
+  </div>
+  <div class="row"><button class="go" id="gen">Forge my build</button><button id="stop" hidden>Stop</button></div>
+  <div class="status" id="status" aria-live="polite">Loading game data…</div>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <section class="sheet" id="sheet" aria-label="Build sheet"></section>
+  <section class="sec" style="border:0">
+    <h2>Saved builds</h2>
+    <p class="foot">Saved in this browser only.</p>
+    <ul class="saved" id="saved"></ul>
+  </section>
+  <p class="foot" id="foot"></p>
+</div></main>
+
+<script src="core.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const F = window.Forge;
+const EXAMPLES = ['Power DPS for raids with an easy rotation', 'Heal support for fractals that also gives quickness', 'Condi bunker for PvP side nodes', 'Fast open world build that can solo champions', 'WvW zerg frontline that strips boons', 'A ranger that relies on pets, ignore the meta'];
+let build = null, sample = null, ctl = null, lastReq = '';
+
+const store = { get(){ try { return JSON.parse(localStorage.getItem('forge.saved') || '[]'); } catch { return []; } },
+  set(v){ try { localStorage.setItem('forge.saved', JSON.stringify(v)); } catch {} } };
+
+function blank(prof) {
+  const p = F.P(prof), core = p.specs.filter(s => !s.e), el = p.specs.find(s => s.e);
+  const sp = s => ({ name: s.n, traits: [s.ma[0][0], s.ma[3][0], s.ma[6][0]] });
+  const sk = k => (p.skills.find(s => s[2] === k && !s[3]) || [])[1] || '';
+  const us = p.skills.filter(s => s[2] === 'U' && !s[3]).slice(0, 3).map(s => s[1]);
+  const w2 = p.weapons.find(w => w[1] === 2 && !w[2]);
+  return { title: `New ${prof} build`, profession: prof, elite: el.n, mode: '', role: '', difficulty: '',
+    specializations: [sp(core[0]), sp(core[1]), sp(el)], heal: sk('H'), utilities: us, elite_skill: sk('E'),
+    weapons: { set1: w2 ? [w2[0]] : [p.weapons[0][0]], set2: [] },
+    pets: prof === 'Ranger' ? ['Jungle Stalker', 'Smokescale'] : [], legends: prof === 'Revenant' ? ['Shiro', 'Mallyx'] : [],
+    gear: { stats: '', rune: '', sigils: '', relic: '', food: '', utility: '', infusions: '' },
+    summary: 'A blank starting point. Describe what you want above, or edit any slot by hand.', playstyle: [], why: [], tradeoffs: [], swaps: [], weapon_plan: [], weapon_alternatives: [] };
+}
+
+function ensureEq(b) {
+  if (b.equipment) { const e = b.equipment; e.armor = e.armor || {}; e.trinkets = e.trinkets || {}; e.weapons = e.weapons || {}; return e; }
+  const g = b.gear || {}, st = Object.keys(window.DATA.stats).find(k => new RegExp('\\b' + k.replace(/'s$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(g.stats || '')) || '';
+  const all = sl => Object.fromEntries(sl.map(x => [x, st]));
+  b.equipment = { armor: all(F.ARMOR), trinkets: all(F.TRINK), weapons: st ? { 'Set 1 main': st, 'Set 1 off': st, 'Set 2 main': st, 'Set 2 off': st } : {},
+    rune: g.rune || '', sigils_set1: Array.isArray(g.sigils) ? g.sigils.join(', ') : g.sigils || '', sigils_set2: '', relic: g.relic || '', infusions: g.infusions || '', food: g.food || '', utility: g.utility || '', attribute_goals: '', rationale: g.stats ? 'From an older save: ' + g.stats : '' };
+  return b.equipment;
+}
+
+function opt(list, cur, lab = x => x) { return list.map(v => `<option value="${esc(v)}"${F.norm(v) === F.norm(cur) ? ' selected' : ''}>${esc(lab(v))}</option>`).join(''); }
+function ensureOpt(list, cur) { return cur && !list.some(v => F.norm(v) === F.norm(cur)) ? [cur, ...list] : list; }
+
+function render(fresh) {
+  const b = build, p = F.P(b.profession), r = F.validate(b), code = r.errors.some(e => !e.startsWith('Equipment')) ? '' : F.encode(r.out);
+  const specNames = i => (i < 2 ? p.specs.filter(s => !s.e) : p.specs).map(s => s.n);
+  const specRows = b.specializations.map((x, i) => {
+    const s = p.specs.find(q => F.norm(q.n) === F.norm(x.name));
+    const tiers = s ? [0, 1, 2].map(t => `<div class="tier"><p class="lbl">${F.TIER[t]}</p>${s.ma.slice(t * 3, t * 3 + 3).map(m =>
+      `<button class="tr${F.norm(m[0]) === F.norm(x.traits?.[t]) ? ' on' : ''}" data-spec="${i}" data-tier="${t}" data-name="${esc(m[0])}" aria-pressed="${F.norm(m[0]) === F.norm(x.traits?.[t])}">${esc(m[0])}<small>${esc(m[1])}</small></button>`).join('')}</div>`).join('') : '<p class="empty">Pick a specialization.</p>';
+    return `<div class="spec"><div><label class="lbl" for="sp${i}">Slot ${i + 1}${i === 2 ? ' (elite or core)' : ''}</label>
+      <select id="sp${i}" data-specsel="${i}">${opt(ensureOpt(specNames(i), x.name), x.name, n => n + (p.specs.find(q => q.n === n)?.e ? ' (elite)' : ''))}</select>
+      ${s ? `<p class="mi">Minor traits: ${esc(s.mi.join(', '))}</p>` : ''}</div><div class="tiers">${tiers}</div></div>`;
+  }).join('');
+  const SP = b.skill_plan || {};
+  const det = (n, job) => { const i = F.info(n); return `${i ? `<small class="ud">${i[1] ? `<b>${esc(i[1])}s</b> · ` : ''}${esc(i[0])}</small>` : ''}${job ? `<small class="uj"><b>Job:</b> ${esc(job)}</small>` : ''}`; };
+  const skillSel = (k, cur, id, lab, job) => { const names = p.skills.filter(s => s[2] === k).map(s => s[1]);
+    const lb = n => { const s = p.skills.find(q => q[1] === n); return n + (s && s[3] ? ` (${s[3]})` : ''); };
+    return `<div class="uc"><label>${lab}<select id="${id}" data-skill="${id}">${opt(ensureOpt(names, cur), cur, lb)}</select></label>${det(cur, job)}</div>`; };
+  let skills;
+  if (b.profession === 'Revenant') {
+    const L = window.DATA.legends.map(l => F.legendLabel(l));
+    const cur = i => { const l = F.findLegend(b.legends?.[i] || ''); return l ? F.legendLabel(l) : (b.legends?.[i] || ''); };
+    skills = `<div class="grid2">${[0, 1].map(i => { const l = F.findLegend(b.legends?.[i] || ''), job = (b.legend_plan || [])[i];
+      return `<div class="uc"><label>Legend ${i + 1}<select data-legend="${i}">${opt(ensureOpt(L, cur(i)), cur(i))}</select></label>${job ? `<small class="uj"><b>Job:</b> ${esc(job)}</small>` : ''}
+      ${l && l.sk ? `<ul class="kit" style="margin-top:8px">${[['Heal', l.sk.h], ...l.sk.u.map(u => ['Utility', u]), ['Elite', l.sk.e]].map(([t, n]) => { const inf = F.info(n); return `<li><b>${esc(n)}</b><small>${esc(t)}${inf && inf[1] ? ' · ' + esc(inf[1]) + 's' : ''}</small><small style="display:block">${esc(inf ? inf[0] : '')}</small></li>`; }).join('')}</ul>` : ''}</div>`; }).join('')}</div>`;
+  } else {
+    skills = `<div class="ucards">${skillSel('H', b.heal, 'h', 'Heal', SP.heal)}${[0, 1, 2].map(i => skillSel('U', b.utilities?.[i], 'u' + i, 'Utility ' + (i + 1), (SP.utilities || [])[i])).join('')}${skillSel('E', b.elite_skill, 'e', 'Elite', SP.elite)}</div>`;
+    if (b.profession === 'Ranger') { const pets = window.DATA.pets.map(x => x[1].replace(/^Juvenile /, ''));
+      skills += `<div class="grid2" style="margin-top:12px">${[0, 1].map(i => `<label>Pet ${i + 1}<select data-pet="${i}">${opt(ensureOpt(pets, b.pets?.[i]), b.pets?.[i])}</select></label>`).join('')}</div>`; }
+    if ((b.utility_swaps || []).length) skills += `<h3 style="margin-top:16px">Situational utility swaps</h3><ul class="alts">${b.utility_swaps.map((w, i) => `<li><span><b>${esc(w.out)} → ${esc(w.in)}</b>: ${esc(w.when || '')}</span><button data-uswap="${i}">Swap in</button></li>`).join('')}</ul>`;
+  }
+  const wl = p.weapons.map(w => w[0]);
+  const wlab = n => { const w = p.weapons.find(q => q[0] === n); return w ? `${n} (${{ 2: 'two-hand', M: 'main', O: 'off', MO: 'main or off' }[w[1]]}${w[2] ? ', ' + w[2] : ''})` : n; };
+  const wsel = (set, i) => `<label>${set === 'set1' ? 'Set 1' : 'Set 2'} ${i ? 'off hand' : 'main hand'}<select data-weap="${set}.${i}"><option value="">None</option>${opt(ensureOpt(wl, b.weapons?.[set]?.[i]), b.weapons?.[set]?.[i], wlab)}</select></label>`;
+  const noSwap = ['Elementalist', 'Engineer'].includes(b.profession);
+  const wsetHtml = (k, i) => {
+    if (i === 1 && noSwap) return '';
+    const set = (b.weapons?.[k] || []).filter(Boolean), plan = (b.weapon_plan || [])[i] || {}, keys = (plan.key_skills || []).map(F.norm);
+    const kit = F.kit(b.profession, set), atts = [...new Set(kit.map(x => x.att))];
+    const li = x => `<li class="${keys.includes(F.norm(x.name)) ? 'key' : ''}" title="${esc(x.desc)}"><span class="n">${esc(x.slot)}</span>${esc(x.name)}${x.cd ? ` <small>${esc(x.cd)}s</small>` : ''}<small style="display:block">${esc(x.desc)}</small></li>`;
+    const kitHtml = !kit.length ? '<p class="empty">No weapon in this set.</p>' : atts.map(a => `${a ? `<p class="att">${esc(a)} attunement</p>` : ''}<ul class="kit">${kit.filter(x => x.att === a).map(li).join('')}</ul>`).join('');
+    return `<div class="wset"><div class="wsel"><b>${i ? 'Weapon set 2' : 'Weapon set 1'}</b>${wsel(k, 0)}${wsel(k, 1)}</div>
+      <div>${plan.purpose ? `<p class="purpose"><b>Job:</b> ${esc(plan.purpose)}</p>` : ''}${kitHtml}${keys.length ? '<p class="foot" style="margin:6px 0 0">Highlighted skills are the ones this build leans on.</p>' : ''}</div></div>`;
+  };
+  const eq = ensureEq(b), SN = Object.keys(window.DATA.stats);
+  const ssel = (grp, sl, lab) => { const v = eq[grp]?.[sl] || ''; const ok = !v || F.findStat(v);
+    return `<label${ok ? '' : ' class="bad"'}>${esc(lab || sl)}<select data-eq="${grp}|${esc(sl)}"><option value="">None</option>${opt(ensureOpt(SN, ok ? F.findStat(v) || v : v), ok ? F.findStat(v) || v : v, n => n)}</select></label>`; };
+  const wslots = []; [['set1', 'Set 1'], ['set2', 'Set 2']].forEach(([k, lab]) => { if (k === 'set2' && noSwap) return; const ws = (b.weapons?.[k] || []).filter(Boolean);
+    ws.forEach((w, i) => wslots.push([`${lab} ${i ? 'off' : 'main'}`, `${lab}: ${w}`])); });
+  const tally = {}; [...F.ARMOR.map(x => eq.armor?.[x]), ...F.TRINK.map(x => eq.trinkets?.[x]), ...wslots.map(x => eq.weapons?.[x[0]])].filter(Boolean).forEach(v => { const k = F.findStat(v) || v; tally[k] = (tally[k] || 0) + 1; });
+  const tallyHtml = Object.entries(tally).sort((a, c) => c[1] - a[1]).map(([k, n]) => `<span class="tag" title="${esc((window.DATA.stats[k] || []).join(', '))}">${esc(k)} ×${n}${window.DATA.stats[k] ? ` <small>(${esc(window.DATA.stats[k].join(', '))})</small>` : ''}</span>`).join('');
+  const fill = grp => `<label>Set every ${grp === 'armor' ? 'armor piece' : 'trinket'} to<select data-fill="${grp}"><option value="">Choose…</option>${SN.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>`;
+  const up = [['rune', 'Rune'], ['sigils_set1', 'Sigils, set 1'], ...(noSwap ? [] : [['sigils_set2', 'Sigils, set 2']]), ['relic', 'Relic'], ['infusions', 'Infusions'], ['food', 'Food'], ['utility', 'Utility consumable']];
+  const list = a => (Array.isArray(a) && a.length) ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="empty">Nothing yet.</p>';
+  const el = r.out.specs.find(s => s.elite);
+  $('#sheet').className = 'sheet' + (fresh ? ' fresh' : '');
+  $('#sheet').innerHTML = `
+  <div class="head"><div>
+    <h2>${esc(b.title || 'Untitled build')}</h2>
+    <div class="tags"><span class="tag">${esc(b.profession)}</span><span class="tag">${esc(el ? el.name : 'Core')}</span>${[b.mode, b.role, b.difficulty && b.difficulty + ' rotation'].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+    <p>${esc(b.summary || '')}</p></div>
+    <div><label class="lbl" for="prof">Profession</label><select id="prof">${opt(F.profs(), b.profession)}</select>
+    <p class="lbl" style="margin-top:12px">In-game chat code</p>
+    <div class="code"><input id="code" readonly value="${esc(code || 'Fix the errors below to get a code')}" aria-label="Chat code"><button id="copy" ${code ? '' : 'disabled'}>Copy</button></div>
+    <p class="foot" style="margin:6px 0 0">Paste it in chat, click the link, then drag it onto a build template. Weapons and gear are not part of the code.</p></div>
+  </div>
+  <ul class="msgs">${r.errors.map(e => `<li class="e">${esc(e)}</li>`).join('')}${r.warnings.map(w => `<li class="w">${esc(w)}</li>`).join('')}</ul>
+  ${r.errors.length ? '' : `<p class="okline">Every choice checks out against game data from API build ${esc(window.DATA.v)}.</p>`}
+  <div class="sec"><h3>Specializations and traits</h3>${specRows}</div>
+  <div class="sec"><h3>Skills</h3>${skills}</div>
+  <div class="sec"><h3>Weapons and weapon skills</h3>${['set1', 'set2'].map((k, i) => wsetHtml(k, i)).join('')}
+    ${(b.weapon_alternatives || []).length ? `<h3 style="margin-top:14px">Other weapon loadouts</h3><ul class="alts">${b.weapon_alternatives.map((a, i) => `<li><span><b>${esc((a.set || []).filter(Boolean).join(' + '))}</b>: ${esc(a.when || '')}</span><span class="row"><button data-alt="${i}" data-to="set1">Use as set 1</button>${noSwap ? '' : `<button data-alt="${i}" data-to="set2">Use as set 2</button>`}</span></li>`).join('')}</ul>` : ''}</div>
+  <div class="sec"><h3>Equipment and stats</h3>
+    <div class="tags" style="margin-bottom:10px">${tallyHtml || '<span class="empty">No stats set.</span>'}</div>
+    ${eq.attribute_goals ? `<p class="purpose"><b>Targets:</b> ${esc(eq.attribute_goals)}</p>` : ''}${eq.rationale ? `<p class="purpose"><b>Why:</b> ${esc(eq.rationale)}</p>` : ''}
+    <div class="eqg">
+      <div><p class="lbl"><b>Armor</b></p><div class="grid3">${F.ARMOR.map(x => ssel('armor', x)).join('')}${fill('armor')}</div></div>
+      <div><p class="lbl"><b>Trinkets and back</b></p><div class="grid3">${F.TRINK.map(x => ssel('trinkets', x)).join('')}${fill('trinkets')}</div></div>
+      <div><p class="lbl"><b>Weapon stats</b></p><div class="grid3">${wslots.length ? wslots.map(([k, lab]) => ssel('weapons', k, lab)).join('') : '<p class="empty">Pick weapons first.</p>'}</div></div>
+    </div>
+    <p class="lbl" style="margin-top:16px"><b>Upgrades and consumables</b></p>
+    <div class="grid2">${up.map(([k, l]) => `<label>${l}<input data-eqt="${k}" value="${esc(eq[k] || '')}"></label>`).join('')}</div>
+    <p class="foot">Stat combinations are checked against game data. Runes, sigils, relics, food, and infusions are Claude's picks and are not checked.</p></div>
+  <div class="sec notes">
+    <div><h3>How to play it</h3>${list(b.playstyle)}</div>
+    <div><h3>Why these picks</h3>${list(b.why)}</div>
+    <div><h3>Trade-offs</h3>${list(b.tradeoffs)}</div>
+    <div><h3>Situational swaps</h3>${list(b.swaps)}</div>
+  </div>
+  <div class="sec"><h3>Refine it</h3>
+    <div class="refine"><input id="ref" placeholder="Example: more stability, drop the signet, make it work without a healer"><button id="refgo">Refine</button></div>
+    <div class="row" style="margin-top:12px"><button id="save">Save build</button><button id="copytext">Copy as text</button></div>
+  </div>`;
+  $('#copy')?.addEventListener('click', () => copy(code, 'Chat code copied.'));
+  $('#copytext').addEventListener('click', () => copy(asText(code), 'Build copied as text.'));
+  $('#save').addEventListener('click', saveBuild);
+  $('#refgo').addEventListener('click', () => { const t = $('#ref').value.trim(); if (t) forge(t, true); });
+  $('#ref').addEventListener('keydown', e => { if (e.key === 'Enter') $('#refgo').click(); });
+  $('#refgo').disabled = !sample;
+}
+
+function asText(code) {
+  const b = build;
+  return [`${b.title} (${b.profession})`, b.summary, '', ...b.specializations.map(s => `${s.name}: ${s.traits.join(' / ')}`),
+    b.profession === 'Revenant' ? `Legends: ${(b.legends || []).join(', ')}` : `Skills: ${b.heal} | ${(b.utilities || []).join(', ')} | ${b.elite_skill}`,
+    b.pets?.length ? `Pets: ${b.pets.join(', ')}` : '',
+    ...(b.weapon_plan || []).map((w, i) => w.purpose ? `Set ${i + 1} job: ${w.purpose}${(w.key_skills || []).length ? ' (key skills: ' + w.key_skills.join(', ') + ')' : ''}` : ''),
+    ...(b.weapon_alternatives || []).map(a => `Alt loadout ${(a.set || []).join(' + ')}: ${a.when || ''}`), `Weapons: ${(b.weapons.set1 || []).filter(Boolean).join(' + ')}${b.weapons.set2?.filter(Boolean).length ? ' / ' + b.weapons.set2.filter(Boolean).join(' + ') : ''}`,
+    ...(() => { const e = ensureEq(b); const line = (lab, o) => `${lab}: ` + Object.entries(o || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
+      return [line('Armor', e.armor), line('Trinkets', e.trinkets), line('Weapon stats', e.weapons), ...['rune', 'sigils_set1', 'sigils_set2', 'relic', 'infusions', 'food', 'utility'].filter(k => e[k]).map(k => `${k.replace('_', ' ')}: ${e[k]}`)]; })(),
+    ...(b.utility_swaps || []).map(w => `Swap ${w.out} for ${w.in}: ${w.when || ''}`), code ? `Chat code: ${code}` : ''].filter(x => x !== '').join('\n');
+}
+
+async function copy(t, msg) { try { await navigator.clipboard.writeText(t); status(msg); } catch { status('Copy was blocked. Select the text and copy it by hand.'); } }
+function status(t) { $('#status').textContent = t; }
+
+$('#sheet').addEventListener('click', e => {
+  const us = e.target.closest('[data-uswap]');
+  if (us) { const w = build.utility_swaps[+us.dataset.uswap], n = F.norm(w.out); let done = false;
+    if (F.norm(build.heal) === n) { build.heal = w.in; done = true; } else if (F.norm(build.elite_skill) === n) { build.elite_skill = w.in; done = true; }
+    else { const i = (build.utilities || []).findIndex(x => F.norm(x) === n); if (i >= 0) { build.utilities[i] = w.in; done = true; } }
+    render(); status(done ? `Swapped ${w.out} for ${w.in}.` : `${w.out} is not slotted right now, so nothing changed.`); return; }
+  const al = e.target.closest('[data-alt]');
+  if (al) { const a = build.weapon_alternatives[+al.dataset.alt]; build.weapons[al.dataset.to] = (a.set || []).slice(0, 2); render(); status(`Swapped ${(a.set || []).join(' + ')} into ${al.dataset.to === 'set1' ? 'set 1' : 'set 2'}.`); return; }
+  const t = e.target.closest('.tr'); if (!t) return;
+  build.specializations[+t.dataset.spec].traits[+t.dataset.tier] = t.dataset.name; render();
+});
+$('#sheet').addEventListener('change', e => {
+  const d = e.target.dataset, v = e.target.value, b = build;
+  if (e.target.id === 'prof') { if (confirmSwitch()) { build = blank(v); } render(); return; }
+  if (d.specsel) { const s = F.P(b.profession).specs.find(q => q.n === v); b.specializations[+d.specsel] = { name: v, traits: [s.ma[0][0], s.ma[3][0], s.ma[6][0]] }; const el = b.specializations.map(x => F.P(b.profession).specs.find(q => q.n === x.name)).find(q => q?.e); b.elite = el ? el.n : 'Core'; }
+  else if (d.skill) { if (d.skill === 'h') b.heal = v; else if (d.skill === 'e') b.elite_skill = v; else { b.utilities = b.utilities || []; b.utilities[+d.skill.slice(1)] = v; } }
+  else if (d.legend) { b.legends = b.legends || []; b.legends[+d.legend] = v; }
+  else if (d.pet) { b.pets = b.pets || []; b.pets[+d.pet] = v; }
+  else if (d.weap) { const [set, i] = d.weap.split('.'); b.weapons[set] = b.weapons[set] || []; b.weapons[set][+i] = v; b.weapons[set] = b.weapons[set].map(x => x || ''); while (b.weapons[set].length && !b.weapons[set].at(-1)) b.weapons[set].pop(); }
+  else if (d.eq) { const [g, sl] = d.eq.split('|'); ensureEq(b)[g][sl] = v; }
+  else if (d.fill) { if (!v) return; const e = ensureEq(b); (d.fill === 'armor' ? F.ARMOR : F.TRINK).forEach(x => e[d.fill][x] = v); }
+  else if (d.eqt) { ensureEq(b)[d.eqt] = v; return; }
+  render();
+});
+function confirmSwitch() { return true; }
+
+function saveBuild() {
+  const all = store.get(); all.unshift({ at: new Date().toLocaleString(), build: JSON.parse(JSON.stringify(build)) }); store.set(all.slice(0, 40)); renderSaved(); status('Saved.');
+}
+function renderSaved() {
+  const all = store.get();
+  $('#saved').innerHTML = all.length ? all.map((s, i) => `<li><span><b>${esc(s.build.title)}</b> · ${esc(s.build.profession)} · <span class="foot">${esc(s.at)}</span></span><span class="row"><button data-load="${i}">Open</button><button data-del="${i}">Delete</button></span></li>`).join('') : '<li class="empty">No saved builds yet.</li>';
+}
+$('#saved').addEventListener('click', e => {
+  const all = store.get();
+  if (e.target.dataset.load) { build = all[+e.target.dataset.load].build; render(true); $('#sheet').scrollIntoView({ behavior: 'smooth' }); }
+  if (e.target.dataset.del) { all.splice(+e.target.dataset.del, 1); store.set(all); renderSaved(); }
+});
+
+const SCHEMA = `{"title":"short name","profession":"Guardian","elite":"Firebrand or Core","mode":"game mode","role":"e.g. Power DPS, Heal Quickness","difficulty":"Easy|Medium|Hard",
+"specializations":[{"name":"Core spec","traits":["Adept trait","Master trait","Grandmaster trait"]},{"name":"Core spec","traits":["…","…","…"]},{"name":"Elite or core spec","traits":["…","…","…"]}],
+"heal":"skill","utilities":["skill","skill","skill"],"elite_skill":"skill","legends":["only for Revenant"],"pets":["only for Ranger","…"],
+"weapons":{"set1":["main hand","off hand"] or ["two-hander"],"set2":[…]},
+"weapon_plan":[{"purpose":"what set 1 is for in this build (damage, defense, mobility, cleanse, boon output, burst...)","key_skills":["exact weapon skill names from set 1 that matter most"]},{"purpose":"what set 2 is for","key_skills":["…"]}],
+"weapon_alternatives":[{"set":["main","off"] or ["two-hander"],"when":"situation where this loadout is better, e.g. ranged fights, more defense, roaming escape"}],
+"skill_plan":{"heal":"when and why to press it","utilities":["job of utility 1","job of utility 2","job of utility 3"],"elite":"job of the elite"},
+"legend_plan":["Revenant only: job of legend 1","job of legend 2"],
+"utility_swaps":[{"out":"slotted skill","in":"replacement skill","when":"situation"}],
+"equipment":{"armor":{"Helm":"stat combo","Shoulders":"…","Coat":"…","Gloves":"…","Leggings":"…","Boots":"…"},"trinkets":{"Back":"…","Accessory 1":"…","Accessory 2":"…","Amulet":"…","Ring 1":"…","Ring 2":"…"},"weapons":{"Set 1 main":"…","Set 1 off":"…","Set 2 main":"…","Set 2 off":"…"},
+ "rune":"Superior Rune of …","sigils_set1":"Superior Sigil of … + Superior Sigil of …","sigils_set2":"…","relic":"Relic of …","infusions":"…","food":"…","utility":"…","attribute_goals":"targets such as crit chance with fury, boon duration, toughness","rationale":"why this stat mix and these upgrades"},
+"summary":"2 to 3 sentences on what the build does","playstyle":["how to play, opener, key rotation or priorities"],"why":["why each key choice fits the request"],"tradeoffs":["honest weaknesses"],"swaps":["situational trait or skill swaps"]}`;
+
+const tools = [
+  { name: 'get_profession_data', description: 'Returns the official, current game data for one profession: every specialization with minor and major traits by tier (with short effects), every heal, utility and elite skill with its specialization requirement, weapons and pets or legends. Call this before choosing anything.',
+    inputSchema: { type: 'object', properties: { profession: { type: 'string', enum: [] } }, required: ['profession'] },
+    execute: ({ profession }) => F.profText(profession) },
+  { name: 'check_build', description: 'Checks a complete build object (the final JSON schema) against game data. Returns OK with the chat code, or a list of errors to fix. Call it before answering and fix every error.',
+    inputSchema: { type: 'object', properties: { build: { type: 'object' } }, required: ['build'] },
+    execute: ({ build: b }) => { const r = F.validate(b); return r.errors.length ? 'ERRORS:\n' + r.errors.join('\n') : 'OK ' + F.encode(r.out) + (r.warnings.length ? '\nNotes: ' + r.warnings.join('; ') : ''); } }
+];
+
+function prompt(text, refine) {
+  const c = [`Game mode: ${$('#mode').value}`, `Profession: ${$('#lock').value}`, `Rotation difficulty: ${$('#diff').value}`].join('. ');
+  return `You are a veteran Guild Wars 2 theorycrafter who knows the current endgame and competitive meta (benchmarks and builds from sites like Snow Crows, Hardstuck, MetaBattle and Lucky Noobs). Today is ${new Date().toDateString()}. Game data comes from the official API, build ${window.DATA.v}, and includes the newest elite specializations; trust it over your memory for names.
+
+Professions and specializations:
+${F.overview()}
+
+${refine ? `Current build (JSON):\n${JSON.stringify(build)}\n\nThe player asks for this change: ${text}\nKeep what works, change what the request needs, and say what changed in "why".` : `The player asks for: ${text}\nConstraints: ${c}. "Any" means you choose.`}
+
+Steps:
+1. Decide which profession and elite (or core) best meets the request. Prefer proven archetypes for the game mode unless the player asks otherwise. If the request is vague, pick the strongest common reading and say so in "why".
+2. Call get_profession_data for your profession (you may compare up to two).
+3. Assemble the build using exact names from the data. Trait picks go Adept, Master, Grandmaster. The elite specialization goes in slot 3.
+   Utilities: give each slot a clear job for this character (stun break, stability, cleanse, mobility, burst setup, boon output, defense) and fill "skill_plan" (or "legend_plan" for Revenant). Offer 1 to 3 "utility_swaps" for other situations.
+   Equipment: set all 6 armor pieces, 6 trinkets (back, 2 accessories, amulet, 2 rings) and each weapon's stats. Use ONLY these stat combinations: ${F.statsText()}. Mixing combos is fine when it reaches a target (crit chance, boon or condition duration, toughness for tanking); explain the targets in "attribute_goals". Then choose rune, sigils per weapon set, relic, infusions, food and utility consumable that fit the role.
+   Weapons matter as much as traits. Read the WEAPON SKILLS list and choose each weapon set for a clear job that serves the requested character (sustained damage, burst, defense and blocks, mobility and escapes, cleanses, crowd control, boon or heal output, range). Match weapons to the build's damage type and traits (weapon traits, recharge traits, condi vs power). Give each set a "purpose" and 2 to 4 "key_skills", and offer 1 to 3 "weapon_alternatives" for other situations. Elementalist and Engineer have no weapon swap: leave set2 empty and give only one weapon_plan entry.
+4. Call check_build with the full build and fix every error until it returns OK.
+5. Reply with ONLY the final JSON object, no prose, no code fences, in this shape:
+${SCHEMA}
+Be honest in "tradeoffs": if the request asks for something the game does not reward, say it plainly.`;
+}
+
+function parse(t) { const a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a < 0 || z < a) throw new Error('No build came back.'); return JSON.parse(t.slice(a, z + 1)); }
+
+async function forge(text, refine = false) {
+  if (!sample) return status('Generating needs this page open inside Claude. You can still edit builds by hand.');
+  ctl = new AbortController(); busy(true); lastReq = text;
+  const t0 = Date.now(); let calls = 0;
+  const tl = tools.map(t => ({ ...t, execute: async inp => { calls++; status(t.name === 'check_build' ? `Checking the build against game data (pass ${calls})…` : `Reading ${inp.profession} data…`); try { return await t.execute(inp); } catch (e) { throw new Error(e.message); } } }));
+  tl[0].inputSchema.properties.profession.enum = F.profs();
+  try {
+    status(refine ? 'Reworking the build…' : 'Thinking about your request…');
+    let res = await sample(prompt(text, refine), { tools: tl, modelTier: $('#tier').value, signal: ctl.signal, cache: false,
+      onText: ({ text: tx }) => { if (tx && tx !== 'Thinking...') status(`Writing the build… ${tx.length} characters`); } });
+    let b = parse(res.text), r = F.validate(b);
+    if (r.errors.length) {
+      status('Fixing a few slots that did not match game data…');
+      res = await sample(`This Guild Wars 2 build has errors against game data. Fix them using get_profession_data and check_build, then reply with ONLY the corrected JSON.\nErrors:\n${r.errors.join('\n')}\nBuild:\n${JSON.stringify(b)}`, { tools: tl, modelTier: $('#tier').value, signal: ctl.signal, cache: false });
+      b = parse(res.text); r = F.validate(b);
+    }
+    b.weapons = b.weapons || { set1: [], set2: [] }; b.gear = b.gear || {};
+    build = b; render(true);
+    status(r.errors.length ? `Done, but ${r.errors.length} slot(s) still need a hand fix. They are marked on the sheet.` : `Forged in ${Math.round((Date.now() - t0) / 1000)} seconds. Every pick checks out.`);
+    if (!refine) $('#sheet').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {
+    if (e?.name === 'AbortError' || ctl.signal.aborted) status('Stopped.');
+    else if (e?.code === 'not_granted') status('Claude access was not granted, so builds cannot be generated here. Hand editing still works.');
+    else if (e?.code === 'rate_limited') status('Too many requests right now. Wait a minute and try again.');
+    else status('Something went wrong: ' + (e?.message || e) + '. Try again, or try the Balanced setting.');
+  } finally { busy(false); }
+}
+function busy(on) { $('#gen').disabled = on || !sample; $('#stop').hidden = !on; const r = $('#refgo'); if (r) r.disabled = on || !sample; }
+
+$('#gen').addEventListener('click', () => { const t = $('#req').value.trim(); if (!t) { status('Tell me what you want the build to do first.'); $('#req').focus(); return; } forge(t); });
+$('#stop').addEventListener('click', () => ctl?.abort());
+$('#req').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#gen').click(); });
+$('#req').addEventListener('input', () => { try { sessionStorage.setItem('forge.draft', $('#req').value); } catch {} });
+$('#examples').innerHTML = EXAMPLES.map(x => `<button type="button">${esc(x)}</button>`).join('');
+$('#examples').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') { $('#req').value = e.target.textContent; $('#req').focus(); } });
+
+fetch('data.json').then(r => r.json()).then(d => {
+  window.DATA = F.load(d);
+  $('#lock').innerHTML = '<option>Any</option>' + F.profs().map(p => `<option>${esc(p)}</option>`).join('');
+  try { $('#req').value = sessionStorage.getItem('forge.draft') || ''; } catch {}
+  const all = store.get(); build = all[0] ? all[0].build : blank('Guardian'); render(); renderSaved();
+  $('#foot').textContent = `Game data: official Guild Wars 2 API, build ${d.v}. ${F.profs().length} professions, ${F.profs().reduce((n, p) => n + F.P(p).specs.length, 0)} specializations. Guild Wars 2 is a trademark of ArenaNet; this is an unofficial fan tool.`;
+  status('Checking for Claude…'); busy(true); $('#stop').hidden = true;
+  const ready = window.claude?.use ? window.claude.use('sample') : Promise.resolve(null);
+  ready.then(s => { sample = s; busy(false); status(s ? 'Ready. Describe your build and press Forge.' : 'Open this page in Claude to generate builds. Hand editing works here.'); })
+       .catch(() => { busy(false); status('Open this page in Claude to generate builds. Hand editing works here.'); });
+}).catch(() => status('Could not load game data. Reload the page.'));
+}
+</script>
+</body>
+</html>
