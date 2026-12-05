@@ -75,6 +75,7 @@ All of it comes from the official API at `https://api.guildwars2.com/v2`:
 - `/v2/pets` (Ranger pets)
 - `/v2/itemstats` (stat combinations used for equipment, with the multipliers that turn them into attribute values)
 - `/v2/items?page=N` (every item, read once: Superior runes with their six bonuses, Superior sigils, relics, level 80 food and utility consumables with combat effects, stat infusions, and the attribute budget and armor defense of each level 80 gear slot)
+- The official wiki's `api.php` (only for level 80 food the item API leaves without effect text: feasts, including every ascended gourmet food such as Cilantro and Cured Meat Flatbread, and a few newer foods such as Plate of Eggs Benedict and Red-Lentil Saobosa; the script reads each page's nourishment template)
 
 The script makes a few choices worth knowing if you edit it:
 
@@ -83,7 +84,7 @@ The script makes a few choices worth knowing if you edit it:
 - Underwater-only weapons are left out. Spear is kept because it is a land weapon too.
 - Equipment stats are one entry per stat name with three or more attributes, listed major attribute first. Combined names such as "Dire and Rabid" are skipped.
 - A gear slot's attribute value is `round(budget * multiplier + bonus)`. `budget` is the item's `attribute_adjustment` for that slot and rarity; `bonus` is the itemstat `value`, which only ascended trinkets and backs use. This formula was checked against the real stats of every sampled level 80 item.
-- Food and utility items keep only lines that matter in a fight (experience, karma, gold, and magic find lines are dropped). Feasts are skipped because the API has no effect text for them; use the single serving instead. Slaying potions are skipped.
+- Food and utility items keep only lines that matter in a fight (experience, karma, gold, and magic find lines are dropped). Feasts and other food with no API effect text are filled in from the wiki and stored under the item's own name. Older feasts whose wiki page only points to the single serving are left out; use the single serving's name. Slaying potions are skipped.
 - Infusions are limited to stat infusions: `+N Agony` infusions, WvW infusions, and the plain stat infusions. Cosmetic infusions give the same +5 as a WvW infusion of that stat.
 - Trait stat bonuses come from each trait's API facts (`AttributeAdjust`, `BuffConversion`, and "Critical Chance Increase"). The API does not say which bonuses are always on, so a bonus is treated as always on only when the sentence that describes it has no situational wording ("while", "when", "wielding", "attuned", and so on). The rest show as possible bonuses. When the API lists two values for the same bonus (one per game mode), the first is kept and the other is stored so the page can say so.
 
@@ -147,6 +148,8 @@ If the game adds something the script doesn't understand (a new profession mecha
 - Revenant legend skill palette ids are not exposed by the API, so Revenant chat codes set the legends but not individual utility skill slots.
 - Signet passives (for example Signet of Fire's precision) change attributes, but the API gives no amounts for them, so the attribute panel lists them as not counted.
 - Bonuses tied to an attunement, stance, or form are shown as possible bonuses, not counted.
+- Mists-Infused food stats apply only in WvW (World versus World), but the attribute panel counts them in every mode and shows the "Stats only apply in WvW" line as a note.
+- Food effects read from the wiki are community-maintained text, not official API data.
 - Some traits have a different value per game mode and the API does not label which is which. The page counts the first value and says so (for example Power of the Virtuous lists 13% and 7%; 7% is the PvE value).
 
 ## How attribute totals are computed
